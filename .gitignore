@@ -1,0 +1,23 @@
+.venv/
+node_modules/
+__pycache__/
+*.pyc
+.devdata/
+.scratch-data/
+.env
+.pytest_cache/
+*.tfstate*
+.terraform/
+
+# Local deployment inputs, plans and credentials
+*.tfvars
+*.tfvars.json
+*.tfplan
+*.plan
+*.pem
+*.key
+*.pfx
+*.credential.xml
+.env.*
+!.env.example
+.claude/

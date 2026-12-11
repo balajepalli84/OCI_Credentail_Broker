@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Credential Broker Flows</title>
+<meta name="claude:search" content="A live, animated architecture map of the OCI Credential Broker on a dark navy canvas: glowing dots travel along labelled routes between users, API Gateway, the identity domain, two Functions, NoSQL tables, a WORM bucket, Vault, KMS, IAM and Notifications. Readers switch each flow on or off, isolate one, step through it arrow by arrow with an explanation and the source file for every step, or have each step read aloud.">
+<style>
+/* VOICE work: a live architecture map engineers and security reviewers read cold
+   IDEA an operations-room wall display: dark canvas, glowing traffic on labelled routes
+   PICTURE the whole broker in lanes, data containers on the right, dots moving where data moves
+   COLOUR deep navy ground, blue function boxes, one bright colour per flow
+   TYPE system UI, monospace for table, key and code names
+   LAYOUT controls on top, explanation strip, full-width map, step lists and role table below; the map scrolls sideways on phones */
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#0a1020;color:#dbe4f5;font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+header,.bar,.wrap,.below{max-width:1420px;margin:0 auto;padding-left:max(2vw,14px);padding-right:max(2vw,14px)}
+header{padding-top:22px}
+h1{margin:0;font-size:24px;font-weight:650;letter-spacing:.2px}
+header p{margin:4px 0 0;color:#8fa0c0;max-width:980px}
+code{font:12.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#cfe0ff;overflow-wrap:anywhere}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.chipbtn,.ctl{border:1px solid #2a3858;background:#111a30;color:#cdd8ee;border-radius:999px;padding:6px 8px 6px 13px;font:inherit;cursor:pointer;display:inline-flex;gap:8px;align-items:center;min-height:38px}
+.ctl{padding:6px 14px}
+.chipbtn i{width:10px;height:10px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c)}
+.chipbtn.off{opacity:.45}
+.chipbtn.off i{box-shadow:none;background:#5a6788}
+.chipbtn .only{font-size:12px;padding:3px 9px;border-radius:999px;background:#1a2747;color:#9fb6e0}
+.chipbtn .only:hover{background:#253864;color:#fff}
+.ctl[aria-pressed=true]{background:#1d3a72;border-color:#4f7fd0;color:#fff}
+.ctl:disabled{opacity:.35;cursor:default}
+.ctl:hover:not(:disabled),.chipbtn:hover{border-color:#4f7fd0}
+button:focus-visible,select:focus-visible,.node:focus{outline:2px solid #6aa0ff;outline-offset:2px}
+select{background:#111a30;color:#cdd8ee;border:1px solid #2a3858;border-radius:999px;padding:7px 10px;font:inherit}
+.sep{flex:1 1 10px}
+#info{position:sticky;top:0;z-index:3;margin-top:12px;border:1px solid #1d2a48;background:#0e1730ee;backdrop-filter:blur(6px);border-radius:12px;padding:12px 16px;min-height:92px;color:#b9c7e4;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 14px;align-items:start}
+#info .big{font:700 34px/1 system-ui;color:var(--c,#fff);text-shadow:0 0 14px var(--c,transparent);font-variant-numeric:tabular-nums;white-space:nowrap}
+#info .big small{font-size:14px;color:#7f90b3;text-shadow:none}
+#info b{color:#fff;font-size:16px}
+#info .via{color:#7f90b3;margin-left:8px;white-space:nowrap}
+#info p{margin:2px 0 0}
+#info .ref{color:#7f90b3;margin-top:4px;font-size:13px}#info .ref summary{cursor:pointer;width:max-content}
+#info .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.scroll{overflow-x:auto;margin-top:12px;border-radius:16px}
+figure{margin:0}
+svg#arch{width:100%;min-width:1100px;height:auto;display:block;background:radial-gradient(1200px 600px at 50% 0%,#12203f 0%,#0a1020 70%);border:1px solid #1d2a48;border-radius:16px;user-select:none}
+.lane{font:600 11px system-ui;letter-spacing:.14em;fill:#5f7199}
+.node rect{fill:#101a32;stroke:#2e4068;stroke-width:1.3;transition:stroke .15s,opacity .2s}
+.node.k-fn rect{fill:#12213f;stroke:#4f7fd0}
+.node.k-trig rect,.node.k-user rect{fill:#161d3a;stroke:#7a86d8}
+.node.k-ext rect{fill:#0e1830;stroke:#3a4c78;stroke-dasharray:4 3}
+.node.k-chip rect{fill:#14234a;stroke:#2f4a85}
+.node{cursor:pointer;transition:opacity .2s}
+.node:hover rect,.node.sel rect{stroke:#fff;stroke-width:2;filter:drop-shadow(0 0 8px #6aa0ff88)}
+.node.hot rect{stroke:var(--hc);stroke-width:2.4;filter:drop-shadow(0 0 10px var(--hc))}
+.node.mute{opacity:.35}
+.nt{font:600 13.5px system-ui;fill:#eaf0ff}
+.ns{font:12px system-ui;fill:#8ea0c4}
+.chipt{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#cfe0ff}
+#tip{position:fixed;z-index:10;max-width:340px;pointer-events:none;background:#0e1730;border:1px solid #4f7fd0;border-radius:10px;padding:10px 12px;color:#c9d6ef;font-size:13px;line-height:1.45;box-shadow:0 8px 28px #0008;display:none}
+#tip b{color:#fff;display:block;font-size:14px}
+#tip code{display:block;margin:2px 0 6px;color:#9fc0ff}
+#tip .u{margin-top:6px;color:#7f90b3;font-size:12px}
+.cont{fill:#0d1730;stroke:#34508a;stroke-width:1.3}
+.ct{font:700 13px system-ui;fill:#9fc0ff;letter-spacing:.06em}
+.edge{fill:none;stroke-width:2;stroke-opacity:.38;transition:stroke-opacity .2s,stroke-width .2s}
+.edge.off,.lbl.off,.bd.off{display:none}
+.edge.dim{stroke-opacity:.1}
+.edge.cur{stroke-opacity:1;stroke-width:3.2}
+.hit{fill:none;stroke:transparent;stroke-width:12;cursor:pointer}
+.hit.off{display:none}
+.lbl{font:600 11px system-ui;paint-order:stroke;stroke:#0a1020;stroke-width:4px;stroke-linejoin:round;pointer-events:none}
+.lbl.dim{opacity:.25}
+.bd circle{stroke:#0a1020;stroke-width:2}
+.bd text{font:700 10px system-ui;fill:#0a1020;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.bd{cursor:pointer}
+.bd.dim{opacity:.3}
+.dot{pointer-events:none}
+figcaption{color:#7f90b3;font-size:13px;margin-top:8px}
+.below{margin-top:26px;margin-bottom:34px}
+h2{font-size:18px;font-weight:650;margin:0 0 12px;color:#eaf0ff}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:18px}
+.fl{border:1px solid #1d2a48;background:#0e1730;border-radius:12px;padding:12px 14px}
+.fl h3{margin:0 0 2px;font-size:15px;display:flex;gap:8px;align-items:center;color:#fff}
+.fl h3 i{width:10px;height:10px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c)}
+.fl .why{margin:0 0 8px;color:#7f90b3;font-size:13px}
+.fl ol{list-style:none;margin:0;padding:0}
+.fl li button{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;width:100%;text-align:left;padding:7px 6px;border:0;border-top:1px solid #1a2644;background:none;color:#cdd8ee;font:13.5px/1.45 system-ui;cursor:pointer;border-radius:6px}
+.fl li button:hover{background:#13203d}
+.fl li button.now{background:color-mix(in srgb,var(--c) 18%,#0e1730)}
+.fl li .n{width:20px;height:20px;border-radius:50%;background:var(--c);color:#0a1020;font:700 11px/20px system-ui;text-align:center}
+.fl li .r{display:block;color:#7f90b3;font-size:12px}
+.empty{color:#7f90b3}
+table{border-collapse:collapse;width:100%;font-size:13.5px;margin-top:4px}
+th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid #1d2a48;vertical-align:top}
+th{color:#9fc0ff;font-weight:600}
+pre.pol{background:#070d1d;border:1px solid #1d2a48;border-radius:10px;padding:12px 14px;color:#cfe0ff;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
+.note{color:#7f90b3;font-size:13px;margin-top:14px}
+@media(max-width:700px){#info{grid-template-columns:minmax(0,1fr)}#info .big{font-size:26px}.stack thead{display:none}.stack tr{display:grid;padding:8px 0;border-bottom:1px solid #1d2a48}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);color:#7f90b3;flex:none}}
+@media(prefers-reduced-motion:reduce){.dot{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head><body>
+<header><h1>OCI Credential Broker: how a request becomes access, and how it ends</h1>
+<p>Dots travel in the direction data flows. Use the chips to switch flows on or off, or <b>Only</b> to focus one. <b>Step through</b> walks each arrow with what it does and the code behind it. <b>Narrate</b> reads each step aloud and moves on when it finishes. Click any box for details.</p></header>
+<div class="bar" id="chips"></div>
+<div class="bar">
+ <button class="ctl" id="all">All flows</button><button class="ctl" id="none">None</button>
+ <span class="sep"></span>
+ <button class="ctl" id="mAll" aria-pressed="true">Live traffic</button><button class="ctl" id="mWalk" aria-pressed="false">Step through</button>
+ <button class="ctl" id="prev">&#8592; Back</button><button class="ctl" id="play">Pause</button><button class="ctl" id="next">Next &#8594;</button>
+ <label for="speed" style="color:#8fa0c0">Speed</label><select id="speed"><option value="0.5">Slow</option><option value="1" selected>Normal</option><option value="2">Fast</option></select>
+ <button class="ctl" id="lbls" aria-pressed="false">Labels: auto</button>
+ <button class="ctl" id="voice" aria-pressed="false" title="Read each step aloud with your browser's voice">&#128264; Narrate</button>
+</div>
+<div id="tip" role="tooltip"></div>
+<div class="wrap">
+ <div id="info" aria-live="polite"></div>
+ <figure><div class="scroll"><svg id="arch" viewBox="0 0 1560 900" role="img" aria-label="OCI Credential Broker architecture: dots show data moving between users, API Gateway, the broker identity domain, the cb-api and cb-sweeper functions, NoSQL tables, the WORM bucket, Vault, KMS, IAM policies and Notifications."></svg></div>
+ <figcaption>Blue boxes are the broker's two functions, dashed boxes are OCI services the broker calls, purple boxes are people or things that start a flow. Hover any table, bucket, secret or key to see what it holds. Every function call to OCI uses the function's own resource principal (RPST); there are no API keys.</figcaption></figure>
+</div>
+<div class="below">
+ <h2>Steps in the selected flows</h2>
+ <div class="steps" id="steps"></div>
+ <h2 style="margin-top:28px">What a grant policy looks like</h2>
+ <p class="note" style="margin-top:0">One statement per requested permission, bound to the RPST minted for this request. Statements carry no time condition: the RPST expires at the grant's end, and cb-sweeper deletes the policy on its next run.</p>
+<pre class="pol">Allow any-user to read buckets in compartment id ocid1.compartment.oc1..app-prod
+  where all {request.principal.type = 'identityfederateddomainapp',
+             request.principal.ext_request_id = 'REQ-7KQ2M4XA9B',
+             request.principal.ext_email = 'alice@example.com',
+             request.principal.domain.id = 'ocid1.domain.oc1..cred-broker-identity'}</pre>
+ <p class="note">Sample values. Policy name <code>cred-broker-req-7kq2m4xa9b</code>, created in the home region in the policy compartment (default: the broker compartment and its subtree).</p>
+ <h2 style="margin-top:28px">One code ZIP, two roles</h2>
+ <table class="stack"><thead><tr><th>CB_ROLE</th><th>Started by</th><th>Does</th><th>Code</th></tr></thead><tbody>
+  <tr><td>api</td><td>API Gateway, every call under <code>/broker</code></td><td>Serves the React UI and JSON API, signs users in, applies every rule, provisions and revokes grants, mints credentials</td><td><code>functions/func.py</code>, <code>app/main.py</code>, <code>app/workflow.py</code></td></tr>
+  <tr><td>sweeper</td><td>Resource Scheduler, hourly (<code>0 * * * *</code>)</td><td>Expires grants, times out undecided requests, syncs compartments, verifies the last 200 chain objects</td><td><code>workflow.Workflow.sweep</code></td></tr>
+ </tbody></table>
+ <h2 style="margin-top:28px">Request states</h2>
+ <table class="stack"><thead><tr><th>From</th><th>To</th><th>When</th></tr></thead><tbody>
+  <tr><td>pending</td><td>pending</td><td>First of two approvals recorded (dual approval)</td></tr>
+  <tr><td>pending</td><td>active</td><td>Final approval or admin override; the grant is provisioned</td></tr>
+  <tr><td>pending</td><td>denied · cancelled · expired</td><td>Denied with a reason, cancelled by the requester, or no decision before the approval deadline</td></tr>
+  <tr><td>active</td><td>failed</td><td>Policy or secret creation failed; partial work is rolled back</td></tr>
+  <tr><td>active</td><td>expired · revoked</td><td>Access window ended (sweeper), ended early, revoked, or replaced by an approved extension</td></tr>
+ </tbody></table>
+ <p class="note"><b>Not drawn:</b> OCI Email Delivery (SMTP), used for requester mail only when <code>smtp_host</code> is set and no requester topic exists; OCI Logging (function invocation logs, gateway access and execution logs); the HSM AES keys behind Vault secrets and the WORM bucket; dev mode, which simulates every OCI service locally.</p>
+ <p class="note">Drawn from the source on 10 December 2026: <code>backend/app</code>, <code>functions/func.py</code>, <code>deploy/terraform</code> and <code>frontend/src</code>. Defaults as in <code>variables.tf</code> and <code>admin.RuntimeSettings</code>: hourly sweeper, 12-hour maximum grant, 24-hour approval window, two approval stages from critical risk, 5 credential retrievals per grant.</p>
+</div>
+<script>
+{
+const NS="http://www.w3.org/2000/svg";
+const N=(id,x,y,t,s,k,w,h)=>({id,x,y,w:w||170,h:h||56,t,s,k});
+const C=(id,y,t,full)=>({id,x:900,y,w:190,h:26,t,s:"",k:"chip",full});
+const NODES=[
+ N("req",30,80,"Requester","browser","user"),
+ N("appr",30,230,"Approver","first or only approval","user"),
+ N("admin",30,380,"Admin","second stage, settings","user"),
+ N("sched",30,560,"Resource Scheduler","hourly CRON","trig"),
+ N("cli",30,700,"OCI CLI / SDK","cb-… profile","user"),
+ N("tf",30,820,"Terraform","deploy/terraform","trig"),
+ N("idd",280,70,"Identity domain","cred-broker-identity","ext"),
+ N("gw",280,230,"API Gateway","/broker, rate limited","svc"),
+ N("ons",280,400,"Notifications","approver, requester, events","svc"),
+ N("api",560,230,"cb-api","fn, CB_ROLE=api","fn"),
+ N("swp",560,560,"cb-sweeper","fn, CB_ROLE=sweeper","fn"),
+ C("creq",86,"cb_requests","cb_requests"),C("ccomp",116,"cb_compartments","cb_compartments"),
+ C("caud",146,"cb_audit","cb_audit"),C("cmeta",176,"cb_meta","cb_meta"),
+ C("worm",276,"WORM chain","cred-broker-worm  chain/<seq>.json"),C("src",306,"function source","cred-broker-function-source  broker-<sha256>.zip"),
+ C("gsec",396,"grant secrets","cred-broker-req-…  (Vault secret per grant)"),C("boot",426,"bootstrap secrets","session-key, oidc-client-secret, exchange-client-secret"),
+ C("jwt",516,"JWT signing key","cred-broker-jwt-signing  (RSA-2048, HSM)"),
+ N("iampol",1250,80,"IAM grant policies","cred-broker-req-…","ext"),
+ N("iamcomp",1250,200,"IAM compartments","list, inspect","ext"),
+ N("oci",1250,700,"OCI services","the requested resources","ext")];
+const BY=Object.fromEntries(NODES.map(n=>[n.id,n]));
+const cy=id=>BY[id].y+BY[id].h/2;
+// function right edge (x=732) -> vertical lane -> chip left edge (x=898)
+const R=(y0,lane,chip)=>[[732,y0],[lane,y0],[lane,cy(chip)],[898,cy(chip)]];
+const INFO={
+ req:"Anyone in the broker identity domain. Requests access, cancels, asks for an extension, retrieves credentials and ends access early. Sees only their own requests.",
+ appr:"Member of CredentialBroker-Approvers. Decides single-approval requests and gives the first approval when two are needed. Cannot decide on their own request.",
+ admin:"Member of CredentialBroker-Admins. Gives the second approval (or an explicit override), approves extensions, revokes grants, and manages compartments, guardrails, capacity and integrity checks.",
+ sched:"oci_resource_scheduler_schedule (terraform/scheduler.tf) invokes cb-sweeper on sweeper_cron, default 0 * * * *. OCI requires at least an hour between runs.",
+ cli:"The requester's terminal. The setup script stores the key and RPST under ~/.oci/sessions and adds a cb-… profile that uses security_token_file.",
+ tf:"deploy/terraform creates the network, gateway, functions, identity domain, tables, buckets, vault, keys, topics, scheduler and IAM policies. The code ZIP comes from deploy/build-function-archive.py.",
+ idd:"Dedicated Free identity domain cred-broker-identity (terraform/domain.tf). Holds broker users, the approver and admin groups, the sign-in app, the token-exchange app and the JWT-to-RPST Identity Propagation Trust.",
+ gw:"Public API Gateway in the public subnet. Deployment /broker routes / and /{req*} to cb-api with a per-client-IP rate limit (20 requests/s) and access and execution logs.",
+ ons:"Three kinds of topic: approvers (group notices), one private topic per broker-domain account for requester status, and events (activity pings for SIEM or chat-ops). Messages carry no secrets.",
+ api:"FN_ROLE api on the managed Python 3.12 runtime, 1 GB, 60 s, private subnet. FastAPI behind an ASGI bridge: OIDC, encrypted session, CSRF, catalog allow-list, separation of duties, quotas, provisioning and credential minting.",
+ swp:"Same code with CB_ROLE=sweeper, 512 MB, 300 s. Expires grants, times out undecided requests, refreshes compartments, verifies the WORM chain tail and records its last run for Admin.",
+ creq:"One row per request: id, requester_email, status, created_at and the full JSON document (permissions, risk, approvals, grant, state history). Every change is a conditional write on the row version.",
+ ccomp:"Compartment catalog synced from IAM, with each compartment's requestable flag and requester note. The tenancy root starts hidden.",
+ caud:"Index of the WORM chain by request, event type and actor, used for search and paging. Integrity checks never trust it; they read the WORM objects.",
+ cmeta:"Small documents: runtime guardrails, compartment sync marker, chain head hint, quota reservations (per user and broker-wide) and the sweeper's last run.",
+ worm:"Retention-locked bucket (7 years by default, versioning off, customer key). One immutable object per transaction, hash-linked to the one before. Functions may only create and read objects.",
+ src:"Private bucket holding the code ZIP. Only Functions applications in the broker compartment may read the exact object Terraform uploaded.",
+ gsec:"One Vault secret per grant holding the RSA-2048 key pair and the cached RPST. Deleted when the grant ends.",
+ boot:"Secrets created by Terraform. The function config holds only their OCIDs; values are read with the resource principal at cold start.",
+ jwt:"RSA-2048 key that never leaves the HSM. Signs the subject JWT through KMS Sign; its public half is served at /.well-known/jwks.json.",
+ iampol:"Per-request grant policies the broker creates and deletes, in the home region. The broker's own policy allows only POLICY_CREATE and POLICY_DELETE, plus reading and inspecting.",
+ iamcomp:"Compartment hierarchy the broker lists with inspect compartments, to build the request catalog.",
+ oci:"Whatever the requester asked for: buckets, instances, networks, databases. IAM authorizes each call against the grant policy."};
+const FLOWS=[
+ {id:"signin",c:"#34d399",name:"Sign in",why:"Users sign in through the broker's own identity domain; roles come from its groups.",steps:[
+  ["req","gw","GET /broker/","Opens the portal","TLS ends at the public API Gateway. Routes / and /{req*} both go to cb-api, rate limited per client IP.","terraform/gateway.tf",[[202,126],[240,126],[240,240],[278,240]]],
+  ["gw","api","invoke","Invokes cb-api","Only ApiGateway principals in the broker compartment may invoke. func.py turns the call into an ASGI request; the same function serves the React UI from the code archive.","functions/func.py, app/gateway.call_asgi",[[452,240],[558,240]]],
+  ["api","boot","cold start","Reads bootstrap secrets","On a cold start the function reads the session key and OAuth client secrets from Vault with its resource principal.","oci_clients.resolve_secret",R(282,790,"boot")],
+  ["req","idd","authorize + PKCE","Signs in","/auth/login stores state, nonce, the PKCE verifier and the return path in an encrypted 10-minute cookie, then redirects to the identity domain. MFA follows the domain's sign-on policy.","main.login, auth.OidcClient.start",[[202,98],[278,98]]],
+  ["idd","api","code → ID token","Verifies the ID token","The callback swaps the code for tokens and checks the signature against the domain JWKS, issuer, audience, expiry and nonce. Group membership (or the userinfo fallback) sets approver and admin roles.","main.callback, auth.OidcClient.finish",[[452,112],[620,112],[620,228]]],
+  ["api","worm","auth.login","Records the sign-in","Writes the next chain object (a rejected sign-in is auth.failed). If the record cannot be written, the sign-in is refused.","audit.AuditLog.record",R(258,828,"worm")],
+  ["gw","req","session cookie","Issues the session","One Set-Cookie: a Fernet-encrypted, HttpOnly, Secure, SameSite=Lax cookie lasting 8 hours. Every write also needs the X-CSRF-Token header from /api/me.","security.SessionCodec.issue",[[278,262],[228,262],[228,120],[202,120]]]]},
+ {id:"request",c:"#4f9dff",name:"Request access",why:"The form only offers what can be granted, and the exact policy is fixed before submission.",steps:[
+  ["req","gw","catalog, preview, submit","Builds the request","The form loads verbs, families, resource types, blocked escalations and templates from /api/catalog, and allowed scopes from /api/compartments.","pages/NewRequest.jsx",[[202,130],[246,130],[246,248],[278,248]]],
+  ["gw","api","invoke","Invokes cb-api","Validation runs in the function, never in the UI.","main.create_request",[[452,248],[558,248]]],
+  ["ccomp","api","requestable rows","Offers allowed scopes","Only compartments an admin marked requestable; the tenancy root only if tenancy scope is allowed.","admin.CompartmentService.requestable",[[898,129],[852,129],[852,246],[732,246]]],
+  ["api","iamcomp","sync if stale","Refreshes the catalog","If the last sync is over an hour old, lists compartments with the function's resource principal and keeps each requestable flag and note.","admin.CompartmentService.ensure_fresh",[[700,228],[700,44],[1180,44],[1180,228],[1248,228]]],
+  ["gw","req","policy preview","Shows the exact policy","POST /api/policy/preview returns the statements, risk, approvals needed and end time, plus a signed preview token that pins the request id, end time and statements.","workflow.preview, _policy_plan",[[278,266],[222,266],[222,134],[202,134]]],
+  ["api","cmeta","quota hold","Reserves quota","A conditional write in cb_meta holds the requester's open-request and active-statement quota, so parallel submissions cannot exceed it.","quotas.PolicyQuotas.reserve",R(252,836,"cmeta")],
+  ["api","creq","insert if absent","Saves the request","The preview token must still match the same inputs and statements. The row is inserted once: status pending, history [Submitted]. Extensions take the same path.","workflow.create, store.RequestRepository.create",R(240,860,"creq")],
+  ["api","worm","request.created","Records it","Chain object with permissions, compartment, duration and risk.","audit.AuditLog.record",R(258,828,"worm")],
+  ["api","ons","approvers topic","Notifies approvers","Publishes the request summary and a portal link to the approvers topic.","notify.OciNotifier.to_approvers",[[600,288],[600,420],[452,420]]],
+  ["ons","appr","email","Emails approvers","Email subscriptions on the approvers topic: approver-group members' primary addresses, or approver_emails. No secrets and no approve links.","terraform/notifications.tf",[[278,416],[234,416],[234,272],[202,272]]]]},
+ {id:"approve",c:"#ffb020",name:"Approve and provision",why:"Rules live in the function. A conditional write stops a double approval from provisioning twice.",steps:[
+  ["appr","gw","decision","Decides","Approve or deny with a justification of at least 5 characters. An approver can shorten the duration. A denial ends here and notifies the requester.","pages/Approvals.jsx",[[202,250],[278,250]]],
+  ["gw","api","invoke","Checks the rules","Not your own request (attempts are recorded), before the approval deadline, one vote per person. Critical risk needs an approver first, then an admin; other requests need one approver.","workflow.decide, eligible_role",[[452,256],[558,256]]],
+  ["admin","gw","second stage, override","Admin stage","For two-stage requests an admin gives the final approval, or uses the explicit override to approve without the first stage (recorded as admin_override). Admins also approve extensions.","workflow.decide",[[202,408],[256,408],[256,276],[278,276]]],
+  ["api","creq","update if_match","Claims the request","Status moves to active with if_match on the row version read moments earlier. If anyone else changed the row, the write fails and nothing is provisioned.","workflow._save",R(240,860,"creq")],
+  ["api","cmeta","capacity check","Checks capacity","Reserves against broker-wide active policies (50) and statements (1,000), per compartment (100) and per user (100). Over a limit, approval is refused and recorded as approval.capacity_blocked.","quotas.PolicyQuotas.reserve",R(252,836,"cmeta")],
+  ["api","iampol","create policy","Creates the grant policy","Policy cred-broker-req-… in the home region, one statement per permission, bound to principal type, ext_request_id, ext_email and the broker domain. An approved extension revokes the old grant first.","workflow._provision, iam.OciPolicyProvisioner.create",[[680,228],[680,36],[1335,36],[1335,78]]],
+  ["api","gsec","key pair → secret","Stores a key pair","A new RSA-2048 key pair per grant goes into a Vault secret. If anything fails, the policy and secret are rolled back and the request becomes failed.","credentials.CredentialService.prepare",R(268,812,"gsec")],
+  ["api","worm","approved, provisioned","Records it","request.approved and grant.provisioned, with the statements and end time.","audit.AuditLog.record",R(258,828,"worm")],
+  ["api","ons","requester topic","Tells the requester","Status goes to the requester's private topic, found by hashed identity or email. Email Delivery is used only when SMTP is configured.","notify.OciNotifier.to_user",[[600,288],[600,420],[452,420]]],
+  ["ons","req","status email","Requester hears back","Approved with the end time, or denied with the approver's reason.","notify.msg_update",[[278,436],[215,436],[215,112],[202,112]]]]},
+ {id:"creds",c:"#a78bfa",name:"Get credentials",why:"Only the requester can retrieve, a limited number of times, through workload identity federation.",steps:[
+  ["req","gw","POST /credentials","Asks for credentials","Owner only, never approvers or admins (attempts are recorded). Default limit 5 retrievals per grant; responses are no-store.","workflow.retrieve",[[202,126],[240,126],[240,240],[278,240]]],
+  ["gw","api","invoke","Invokes cb-api","","main.credentials",[[452,264],[558,264]]],
+  ["gsec","api","key + cached RPST","Reads the grant secret","Reuses the cached RPST if it is still valid and bound to this request. Otherwise it mints a new one, which needs at least 20 minutes left.","credentials.CredentialService.issue",[[898,409],[812,409],[812,268],[732,268]]],
+  ["api","jwt","KMS Sign","Signs the subject JWT","Five-minute JWT with sub, ext_email and ext_request_id, signed RS256 through KMS. The private key cannot leave the HSM.","credentials.subject_jwt, jwt_issuer.KmsJwtIssuer",R(276,796,"jwt")],
+  ["api","idd","token exchange","Exchanges JWT for RPST","POST /oauth2/v1/token with grant type token-exchange, requested type oci-rpst, the grant's public key and rpst_exp capped at the grant's end. The exchange app authenticates with its own secret.","credentials.OciTokenExchanger.exchange",[[640,228],[640,90],[452,90]]],
+  ["idd","gw","GET jwks.json","Trust checks the JWT","The Identity Propagation Trust fetches the broker's public keys and validates the JWT, then returns an RPST carrying ext_email and ext_request_id. The broker checks the claims and expiry before use.","terraform/identity.tf, main.jwks",[[365,128],[365,228]]],
+  ["api","worm","credentials.retrieved","Records it","The new RPST is cached back into the grant secret, and the retrieval is written to the chain with the key fingerprint.","workflow.retrieve",R(258,828,"worm")],
+  ["api","ons","retrieval notice","Notifies the owner","A notice on the requester's topic, so a stolen session cannot take credentials unseen.","notify.OciNotifier.to_user",[[600,288],[600,420],[452,420]]],
+  ["gw","req","setup script","Hands over the profile","Bash or PowerShell writes the key and token under ~/.oci/sessions and adds a cb-… profile with security_token_file.","credentials.CredentialBundle",[[278,262],[228,262],[228,120],[202,120]]]]},
+ {id:"use",c:"#22d3ee",name:"Use OCI",why:"The requester uses the normal CLI or SDK; IAM checks the grant on every call.",steps:[
+  ["req","cli","paste into terminal","Runs the setup","oci os object list --bucket-name app-logs --profile cb-… --auth security_token","CredentialsModal.jsx",[[28,118],[14,118],[14,740],[28,740]]],
+  ["cli","oci","signed call + RPST","Calls OCI","Requests are signed with the grant's private key and carry the RPST as the security token.","OCI CLI",[[202,728],[1248,728]]],
+  ["oci","iampol","authorize","IAM checks the grant","The RPST principal must match the statement: principal type, ext_request_id, ext_email and domain. The token stops working at the grant's end time.","policy.build_statements",[[1422,728],[1460,728],[1460,104],[1422,104]]]]},
+ {id:"sweep",c:"#f87171",name:"Expiry and sweep",why:"Hourly cleanup: delete ended grants, close stale requests, refresh compartments, prove the log is intact.",steps:[
+  ["sched","swp","hourly","Starts the sweep","Resource Scheduler invokes cb-sweeper. Only this schedule may read and invoke this function.","terraform/scheduler.tf, iam.tf",[[202,588],[558,588]]],
+  ["creq","swp","by status","Finds what ended","Active rows past their end time and pending rows past their approval deadline, read through the status index and re-read before each change.","workflow.sweep",[[898,99],[760,99],[760,566],[732,566]]],
+  ["swp","iampol","delete policy","Deletes the grant policy","Removes cred-broker-req-…; an interrupted provisioning is cleaned up by name.","workflow._end, iam.OciPolicyProvisioner.delete",[[732,600],[1200,600],[1200,112],[1248,112]]],
+  ["swp","gsec","delete secret","Destroys the key","The grant's Vault secret is scheduled for deletion.","credentials.CredentialService.destroy",[[732,584],[804,584],[804,409],[898,409]]],
+  ["swp","ons","ended, timed out","Tells the requester","Access ended, or the request expired without a decision.","notify.msg_update",[[558,572],[500,572],[500,444],[452,444]]],
+  ["swp","iamcomp","sync if > 1 h","Refreshes compartments","Re-syncs the catalog when it is more than an hour old and records compartments.synced.","admin.CompartmentService.sync",[[732,610],[1190,610],[1190,232],[1248,232]]],
+  ["swp","worm","events, verify tail","Records and verifies","Writes grant.expired and request.approval_timeout, then re-reads the last 200 chain objects. A broken hash or link raises audit.integrity_failed on the events topic.","audit.AuditLog.verify_tail",[[732,578],[784,578],[784,289],[898,289]]],
+  ["swp","cmeta","last run","Saves the run summary","Counts of expired, timed-out and failed items, shown on the Admin capacity view.","workflow.sweep",[[732,572],[768,572],[768,189],[898,189]]]]},
+ {id:"admin",c:"#c5e65a",name:"Administer",why:"Admins decide what is requestable, how strict the guardrails are, and can prove the log is intact.",steps:[
+  ["admin","gw","Admin tabs","Opens Admin","Overview, Requests, Audit log, Compartments, Active grants, Guardrails and Integrity. Admin-group members only.","pages/Admin.jsx",[[202,394],[264,394],[264,280],[278,280]]],
+  ["gw","api","invoke","Invokes cb-api","","main.py /api/admin/*",[[452,272],[558,272]]],
+  ["api","iamcomp","Sync now","Syncs compartments","Lists every compartment and reports added, updated and removed.","main.admin_sync",[[700,228],[700,44],[1180,44],[1180,228],[1248,228]]],
+  ["api","ccomp","requestable, notes","Sets what is requestable","Toggles and notes per compartment, written with a version check.","admin.CompartmentService.set",[[732,246],[852,246],[852,129],[898,129]]],
+  ["api","cmeta","guardrails, capacity","Changes guardrails","Maximum duration, approval window, dual-approval threshold, retrieval cap, quotas and capacity limits. Applied at once; settings.updated records the diff.","admin.SettingsService.update",R(252,836,"cmeta")],
+  ["api","caud","audit search","Searches the log","Pages by descending sequence, 50 per page, filtered by field, text, category and time.","audit.AuditLog.search",R(262,844,"caud")],
+  ["api","worm","verify chain","Verifies integrity","Re-reads the last 500 or 5,000 objects from the bucket, never from the index, and reports any broken hash or link.","audit.AuditLog.verify_tail",R(258,828,"worm")],
+  ["api","iampol","revoke","Revokes a grant","Deletes the policy and secret at once and records grant.revoked with the reason.","workflow.revoke",[[680,228],[680,36],[1335,36],[1335,78]]]]},
+ {id:"deploy",c:"#f472b6",name:"Deploy",why:"Terraform builds everything; both functions run the same code ZIP.",steps:[
+  ["tf","src","upload ZIP","Uploads the code","build-function-archive.py packages the handler, backend, built React UI and Linux Python dependencies; Terraform uploads it as broker-<sha256>.zip.","terraform/archive.tf",[[202,848],[870,848],[870,319],[898,319]]],
+  ["src","api","read archive","Loads cb-api","The Functions application may read exactly that object. Runtime python312.ol9, handler func.handler.","terraform/functions.tf",[[898,325],[710,325],[710,288]]],
+  ["src","swp","read archive","Loads cb-sweeper","Same object, CB_ROLE=sweeper.","terraform/functions.tf",[[898,331],[720,331],[720,558]]],
+  ["tf","idd","domain, apps, trust","Creates the identity side","The cred-broker-identity domain, the two role groups, the sign-in and token-exchange apps, and the JWT-to-RPST trust with claim propagation of ext_email and ext_request_id.","terraform/domain.tf, identity.tf",[[202,836],[262,836],[262,84],[278,84]]]]}];
+const SAY={"signin": ["Let's start at the beginning. Someone needs access to something in OCI, so they open the broker portal in their browser. That first request lands on API Gateway, the broker's front door on the internet. It takes care of the secure connection and makes sure nobody can flood the service with requests.", "The gateway doesn't make any decisions itself. It passes the request straight to the broker function, which is where all the real work happens. That same function also serves up the web pages the user sees.", "If the function has only just started up, it first goes to Vault to collect a few secrets it needs: the key it uses to lock session cookies, and the passwords that prove the broker's own identity to the identity domain. The function's settings only point to those secrets; the values themselves never sit in its configuration.", "The user isn't signed in yet, so the broker sends them over to the broker's identity domain. That's where they enter their username, their password and, if it's switched on, their multi-factor code. The broker never sees their password.", "Once the user has proved who they are, the identity domain sends them back with a one-time code. The broker swaps that code for an identity token, checks that it really came from the identity domain and hasn't been tampered with, and looks at which groups the person belongs to. That's how it knows whether they're a regular user, an approver or an admin.", "Before letting them in, the broker writes a record of the sign-in to the locked audit bucket in Object Storage. If it can't write that record, it refuses the sign-in. Nothing happens without leaving a trace.", "Finally, the user gets an encrypted session cookie back through the gateway, valid for eight hours. Every page they open and every button they press from now on carries that cookie, so they don't have to sign in again."], "request": ["Now the user wants to ask for access. They open the request form, which shows the kinds of permissions they can ask for, such as reading storage buckets or managing compute instances, along with ready-made templates for common jobs.", "Whatever they pick goes through the gateway to the function, and the function checks it again. The form is only a convenience; the real rules are enforced on the server.", "To fill in where the access should apply, the function reads the list of compartments from the NoSQL database. Users only see compartments an admin has marked as requestable, so they can't ask for access somewhere that's off limits.", "If that compartment list is more than an hour old, the function quietly refreshes it by asking OCI's identity service for the current compartments. New projects show up without anyone lifting a finger.", "Before submitting, the user sees a preview of exactly what will be granted: the actual policy wording, how risky it is, how many approvals it needs, and when it will end. The preview is signed, so whatever gets approved later is exactly what the user saw, word for word.", "When they press submit, the function first reserves room in their quota in the database. That way nobody can get around their limits by clicking submit ten times at once.", "Then it saves the request in the database as pending. If anything changed since the preview, the broker asks the user to refresh the preview first.", "The new request is also written to the audit bucket: what was asked for, where, for how long, and how risky it is.", "Next, the broker posts a message to the approvers' topic in OCI Notifications,", "and the approvers get an email saying a request is waiting, with a link to the portal. The email carries no secrets and no approve button; approvers have to sign in to make a decision."], "approve": ["An approver opens the request in the portal and makes a call. Whether they approve or deny, they have to write a short reason. They can also shorten how long the access lasts if they think it's more than needed.", "The function checks the rules. You can't approve your own request. You can't vote twice. The request mustn't have timed out. And for the riskiest requests, two people have to agree: an approver first, then an admin.", "When a second approval is needed, an admin gives the final yes. In an emergency an admin can also override and approve on their own, and that is clearly marked in the record.", "With the approval in hand, the function updates the request in the database, but only if nobody else changed it in the meantime. So if two approvers click at the same moment, the access is still only set up once.", "It also checks there's room: there are limits on how many grant policies and statements can exist across the tenancy, in each compartment, and for each user. If a limit would be crossed, the approval is stopped and that's recorded too.", "Now the actual access is created. The broker writes a brand-new IAM policy just for this request. In plain words it says: this person, for this request, signed in through the broker's identity domain, may do exactly what was asked, in exactly that place. Nobody else can use it.", "The broker also generates a fresh key pair just for this grant and locks it away in Vault. If any part of this setup fails, everything created so far is cleaned up and the request is marked as failed.", "The approval and the new grant are both written to the audit bucket.", "Then the broker posts an update to the requester's own private notification topic,", "and the requester gets an email: either they've been approved, and here's when their access ends, or they've been denied, with the approver's reason."], "creds": ["The requester comes back to the portal and asks for their credentials. Only the person who made the request can do this, not approvers and not admins, and only a handful of times per grant.", "As always, the gateway passes the request on to the function.", "The function goes to Vault and takes out the key pair it stored for this grant. If a still-valid token was saved alongside it from an earlier retrieval, it simply reuses that.", "If it needs a new token, the broker writes a short, signed note that says: this is the user, and this is their request number. The signing is done by the Key Management service, using a key that lives in a hardware security module and can never be copied out.", "The broker sends that signed note to the identity domain and asks it to swap the note for an OCI session token, tied to the grant's public key, that expires when the grant ends.", "The identity domain doesn't just take the broker's word for it. It reaches back through the gateway, fetches the broker's public signing key, and checks the signature. Only then does it issue a session token with the user's email and request number built into it.", "The broker double-checks that the token really belongs to this user and this request, saves it back into Vault, and records the retrieval in the audit bucket.", "It also sends the user a heads-up that credentials were just retrieved. If someone had stolen their session, they would know straight away.", "Finally, the user gets a small setup script. It holds the key and the session token, ready to drop into an OCI profile. There are no long-lived passwords or API keys anywhere."], "use": ["The user pastes that script into their terminal, and it creates a ready-to-use profile for the OCI command line.", "Now they simply use OCI as they normally would. Every call is signed with the grant's key and carries the session token.", "OCI's identity service checks each call against the policy the broker created. Is this the right person, the right request, coming through the right identity domain? If so, the call goes through. When the grant's time is up, the token stops working."], "sweep": ["Every hour, OCI's Resource Scheduler wakes up a second function, the sweeper. It runs the same code, but its job is housekeeping.", "It looks in the database for grants whose time has run out, and for requests nobody decided on in time.", "For each expired grant, it deletes the IAM policy, so the access is truly gone, not just the token.", "It also destroys that grant's key pair in Vault.", "The requester gets a note saying their access has ended, or that their request expired without a decision.", "If the compartment list is getting stale, the sweeper refreshes it from OCI.", "It records everything it did in the audit bucket, then reads back the most recent two hundred audit records and checks that none have been altered or removed. If anything looks wrong, it raises an alert on the security events topic.", "Finally, it saves a short summary of the run, which admins can see on their dashboard."], "admin": ["Admins have their own area in the portal, with tabs for an overview, all requests, the audit log, compartments, active grants, guardrails and integrity checks.", "Like everything else, those pages go through the gateway to the function, which first makes sure the person really is an admin.", "An admin can press Sync now to pull the latest compartments from OCI straight away.", "They decide which compartments people may request access to, and can add a note to explain each one. That's stored in the database.", "They can tune the guardrails: the longest access allowed, how long approvers have to decide, when two approvals are needed, and the capacity limits. Changes take effect immediately and are recorded.", "They can search the audit log by person, request, type of event or date.", "They can run a full integrity check, where the broker re-reads the audit records straight from the locked bucket, not from the search index, and proves the chain hasn't been broken.", "And if something looks wrong, they can revoke a grant on the spot, which deletes its policy and its key immediately."], "deploy": ["Everything starts with Terraform. It packages the broker's code into a single zip file and uploads it to a private Object Storage bucket.", "The main broker function loads its code from that zip,", "and so does the sweeper. It's the same code, just told to play a different role.", "Terraform also sets up the identity side: the broker's own identity domain, the approver and admin groups, the apps used for sign-in and for token exchange, and the trust that lets the broker turn its signed notes into OCI session tokens."]};
+const INTRO={"signin": "Part one: signing in.", "request": "Next: asking for access.", "approve": "Next: approval, and how access is actually created.", "creds": "Next: getting credentials.", "use": "Next: using OCI with those credentials.", "sweep": "Next: what happens when access runs out.", "admin": "Next: what admins can do.", "deploy": "Last: how it all gets deployed."};
+const STEPS=[];FLOWS.forEach(f=>f.steps.forEach((s,k)=>STEPS.push({f,k,from:s[0],to:s[1],lb:s[2],t:s[3],d:s[4],r:s[5],pts:s[6],say:(SAY[f.id]||[])[k]})));
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=id=>document.getElementById(id),svg=$("arch");
+let saved={};try{saved=JSON.parse(localStorage.getItem("broker-flows-v1")||"{}")}catch(e){}
+const S={on:new Set(Array.isArray(saved.on)?saved.on.filter(i=>FLOWS.some(f=>f.id===i)):FLOWS.map(f=>f.id)),mode:saved.mode==="walk"?"walk":"all",labels:saved.labels==="all"?"all":"auto",play:true,speed:1,cur:0,node:null,t0:0,voice:false};
+const save=()=>{try{localStorage.setItem("broker-flows-v1",JSON.stringify({on:[...S.on],mode:S.mode,labels:S.labels}))}catch(e){}};
+function longest(p){let b=1,L=-1;for(let i=1;i<p.length;i++){const l=Math.abs(p[i][0]-p[i-1][0])+Math.abs(p[i][1]-p[i-1][1]);if(l>L){L=l;b=i}}return[p[b-1],p[b]]}
+const D=s=>"M"+s.pts.map(p=>p.join(",")).join(" L");
+let clock=0,last=performance.now();
+function build(){
+ let h=`<defs><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#fff" stroke-opacity=".035"/></pattern>`+
+  FLOWS.map(f=>`<marker id="ah-${f.id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="${f.c}"/></marker>`).join("")+`</defs>`;
+ h+=`<rect width="1560" height="900" fill="url(#grid)"/>`;
+ h+=`<text x="30" y="30" class="lane">PEOPLE &amp; TRIGGERS</text><text x="280" y="30" class="lane">EDGE &amp; IDENTITY</text><text x="560" y="30" class="lane">FUNCTIONS</text><text x="884" y="30" class="lane">STATE &amp; SECRETS</text><text x="1250" y="30" class="lane">OCI CONTROL PLANE</text>`;
+ h+=`<rect class="cont" x="884" y="50" width="222" height="164" rx="14"/><text x="900" y="74" class="ct">NoSQL tables</text>`;
+ h+=`<rect class="cont" x="884" y="240" width="222" height="104" rx="14"/><text x="900" y="264" class="ct">Object Storage</text>`;
+ h+=`<rect class="cont" x="884" y="360" width="222" height="104" rx="14"/><text x="900" y="384" class="ct">Vault</text>`;
+ h+=`<rect class="cont" x="884" y="480" width="222" height="74" rx="14"/><text x="900" y="504" class="ct">KMS (HSM)</text>`;
+ h+=`<g>`+STEPS.map((s,i)=>`<path class="edge" data-i="${i}" d="${D(s)}" stroke="${s.f.c}" marker-end="url(#ah-${s.f.id})"/>`).join("")+`</g>`;
+ h+=`<g>`+NODES.map(n=>n.k==="chip"
+  ?`<g class="node k-chip" data-n="${n.id}" tabindex="0" role="button" aria-label="${esc(n.full||n.t)}"><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="7"/><text x="${n.x+n.w/2}" y="${n.y+n.h/2+4.5}" class="chipt" text-anchor="middle">${esc(n.t)}</text></g>`
+  :`<g class="node k-${n.k}" data-n="${n.id}" tabindex="0" role="button" aria-label="${esc(n.t)}"><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="12"/><text x="${n.x+14}" y="${n.y+24}" class="nt">${esc(n.t)}</text><text x="${n.x+14}" y="${n.y+42}" class="ns">${esc(n.s)}</text></g>`).join("")+`</g>`;
+ h+=`<g>`+STEPS.map((s,i)=>`<path class="hit" data-i="${i}" d="${D(s)}"><title>${esc(s.f.name+" "+(s.k+1)+": "+s.t)}</title></path>`).join("")+`</g>`;
+ h+=`<g>`+STEPS.map((s,i)=>{const[a,b]=longest(s.pts),mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,hz=a[1]===b[1];
+   return `<g class="bd" data-i="${i}"><circle cx="${mx}" cy="${my}" r="8" fill="${s.f.c}"/><text x="${mx}" y="${my+.5}">${s.k+1}</text></g><text class="lbl" data-i="${i}" x="${hz?mx:mx+12}" y="${hz?my-12:my+4}" text-anchor="${hz?"middle":"start"}" fill="${s.f.c}">${esc(s.lb)}</text>`}).join("")+`</g><g id="dg"></g>`;
+ svg.innerHTML=h;
+ const dg=$("dg");
+ STEPS.forEach((s,i)=>{
+  s.el=svg.querySelector(`.edge[data-i="${i}"]`);s.len=s.el.getTotalLength();s.hit=svg.querySelector(`.hit[data-i="${i}"]`);
+  s.bd=svg.querySelector(`.bd[data-i="${i}"]`);s.lbl=svg.querySelector(`.lbl[data-i="${i}"]`);
+  s.n=Math.max(1,Math.min(4,Math.round(s.len/160)));s.dots=[];
+  for(let j=0;j<4;j++){const g=document.createElementNS(NS,"g");g.setAttribute("class","dot");g.innerHTML=`<circle r="7" fill="${s.f.c}" opacity=".22"/><circle r="3.6" fill="${s.f.c}"/>`;g.style.display="none";dg.appendChild(g);s.dots.push(g)}
+ });
+}
+const seq=()=>STEPS.filter(s=>S.on.has(s.f.id));
+function chips(){
+ $("chips").innerHTML=FLOWS.map(f=>`<button class="chipbtn${S.on.has(f.id)?"":" off"}" data-f="${f.id}" style="--c:${f.c}" aria-pressed="${S.on.has(f.id)}"><i></i>${esc(f.name)}<span class="only" data-only="${f.id}" title="Show only this flow">Only</span></button>`).join("");
+}
+function info(){
+ const q=seq(),el=$("info");
+ if(S.node){
+  const n=BY[S.node],fl=FLOWS.filter(f=>f.steps.some(s=>s[0]===n.id||s[1]===n.id));
+  el.style.removeProperty("--c");
+  el.innerHTML=`<div class="big">&#9673;</div><div><b>${esc(n.t)}</b>${n.s?`<span class="via">${esc(n.s)}</span>`:""}<p>${esc(INFO[n.id])}</p><div class="acts">${fl.length?`<button class="ctl" data-act="via">Show only flows through this box (${fl.length})</button>`:""}<button class="ctl" data-act="close">Close</button></div></div>`;return;
+ }
+ if(!q.length){el.style.removeProperty("--c");el.innerHTML=`<div class="big">0</div><div><b>No flows selected</b><p>Switch a flow on with the chips above, or choose All flows.</p></div>`;return}
+ if(S.mode==="walk"){
+  const s=q[S.cur%q.length];el.style.setProperty("--c",s.f.c);
+  el.innerHTML=`<div class="big">${s.k+1}<small>/${s.f.steps.length}</small></div><div><b>${esc(s.t)}</b><span class="via"><span style="color:${s.f.c}">${esc(s.f.name)}</span>: ${esc(BY[s.from].t)} &#8594; ${esc(BY[s.to].t)}</span><p>${esc(s.say||s.d)}</p><details class="ref"><summary>Technical detail</summary>${s.d?esc(s.d)+" ":""}Code: <code>${esc(s.r)}</code></details></div>`;
+ }else{
+  el.style.removeProperty("--c");
+  el.innerHTML=`<div class="big">${S.on.size}</div><div><b>${S.on.size===1?"flow":"flows"} live, ${q.length} steps</b><p>Dots move the way data moves. Click a box for what it does, or a numbered badge to stop on that step. Route labels show when three or fewer flows are on; the Labels button shows them all.</p></div>`;
+ }
+}
+function list(){
+ const q=seq(),cur=S.mode==="walk"&&q.length?q[S.cur%q.length]:null,on=FLOWS.filter(f=>S.on.has(f.id));
+ $("steps").innerHTML=on.length?on.map(f=>`<div class="fl" style="--c:${f.c}"><h3><i></i>${esc(f.name)}</h3><p class="why">${esc(f.why)}</p><ol>${f.steps.map((s,k)=>{const i=STEPS.findIndex(x=>x.f===f&&x.k===k);return `<li><button data-i="${i}" class="${cur===STEPS[i]?"now":""}"><span class="n">${k+1}</span><span><b style="color:#fff;font-weight:600">${esc(s[3])}.</b> ${esc(STEPS[i].say||s[4])}<span class="r">${esc(BY[s[0]].t)} &#8594; ${esc(BY[s[1]].t)}, <code>${esc(s[5])}</code></span></span></button></li>`}).join("")}</ol></div>`).join(""):`<p class="empty">No flows selected.</p>`;
+}
+function paint(){
+ const q=seq(),walk=S.mode==="walk",cur=walk&&q.length?q[S.cur%q.length]:null,used=new Set(),showL=S.labels==="all"||S.on.size<=3;
+ STEPS.forEach(s=>{
+  const on=S.on.has(s.f.id),dim=on&&walk&&s!==cur;
+  s.el.classList.toggle("off",!on);s.el.classList.toggle("dim",dim);s.el.classList.toggle("cur",s===cur);
+  s.hit.classList.toggle("off",!on);s.bd.classList.toggle("off",!on);s.bd.classList.toggle("dim",dim);
+  s.lbl.classList.toggle("off",!on||!(showL||s===cur));s.lbl.classList.toggle("dim",dim);
+  if(on){used.add(s.from);used.add(s.to)}
+ });
+ svg.querySelectorAll(".node").forEach(g=>{const id=g.dataset.n,hot=!!cur&&(cur.from===id||cur.to===id);
+  g.classList.toggle("mute",!used.has(id));g.classList.toggle("hot",hot);g.classList.toggle("sel",S.node===id);if(hot)g.style.setProperty("--hc",cur.f.c)});
+ $("mAll").setAttribute("aria-pressed",!walk);$("mWalk").setAttribute("aria-pressed",walk);
+ $("play").textContent=S.play?"Pause":"Play";
+ $("prev").disabled=$("next").disabled=!walk||!q.length;
+ $("lbls").textContent=S.labels==="all"?"Labels: all":"Labels: auto";$("lbls").setAttribute("aria-pressed",S.labels==="all");
+ info();list();save();
+}
+function refresh(){chips();paint()}
+function go(d){const q=seq();if(!q.length)return;S.mode="walk";S.node=null;S.cur=(S.cur+d+q.length)%q.length;S.t0=clock;paint();speak()}
+function jump(i){const s=STEPS[i];if(!S.on.has(s.f.id)){S.on.add(s.f.id);chips()}S.mode="walk";S.node=null;S.cur=seq().indexOf(s);S.t0=clock;paint();speak()}
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+function tick(now){
+ const dt=Math.min(100,now-last);last=now;if(S.play)clock+=dt*S.speed;
+ const q=seq(),walk=S.mode==="walk";
+ if(walk&&S.play&&!S.voice&&q.length&&clock-S.t0>4200){S.cur=(S.cur+1)%q.length;S.t0=clock;paint()}
+ const cur=walk&&q.length?q[S.cur%q.length]:null;
+ for(const s of STEPS){
+  const live=!reduce&&S.on.has(s.f.id)&&(!walk||s===cur),n=walk?3:s.n,dur=Math.max(1500,s.len*9);
+  for(let j=0;j<4;j++){const g=s.dots[j];
+   if(!live||j>=n){if(g.style.display!=="none")g.style.display="none";continue}
+   const p=((clock/dur)+j/n)%1,pt=s.el.getPointAtLength(p*s.len);
+   g.setAttribute("transform",`translate(${pt.x},${pt.y})`);if(g.style.display==="none")g.style.display="";
+  }
+ }
+ requestAnimationFrame(tick);
+}
+$("chips").addEventListener("click",e=>{
+ const o=e.target.closest("[data-only]");
+ if(o){S.on=new Set([o.dataset.only]);S.cur=0;S.node=null;refresh();return}
+ const c=e.target.closest("[data-f]");if(!c)return;const id=c.dataset.f;S.on.has(id)?S.on.delete(id):S.on.add(id);S.cur=0;refresh();
+});
+$("all").onclick=()=>{S.on=new Set(FLOWS.map(f=>f.id));S.cur=0;refresh()};
+$("none").onclick=()=>{S.on=new Set();stopVoice();refresh()};
+$("mAll").onclick=()=>{S.mode="all";stopVoice();paint()};
+$("mWalk").onclick=()=>{S.mode="walk";S.node=null;S.t0=clock;paint()};
+$("play").onclick=()=>{S.play=!S.play;S.t0=clock;paint();if(S.voice){S.play?speak():hush()}};
+$("prev").onclick=()=>go(-1);$("next").onclick=()=>go(1);
+$("speed").onchange=e=>{S.speed=+e.target.value||1;if(S.voice)speak()};
+$("lbls").onclick=()=>{S.labels=S.labels==="all"?"auto":"all";paint()};
+svg.addEventListener("click",e=>{
+ const st=e.target.closest("[data-i]");if(st){jump(+st.dataset.i);return}
+ const n=e.target.closest("[data-n]");if(n){S.node=S.node===n.dataset.n?null:n.dataset.n;paint()}
+});
+svg.addEventListener("keydown",e=>{const n=e.target.closest("[data-n]");if(n&&(e.key==="Enter"||e.key===" ")){e.preventDefault();S.node=n.dataset.n;paint()}});
+$("info").addEventListener("click",e=>{const a=e.target.closest("[data-act]");if(!a)return;
+ if(a.dataset.act==="via"){const id=S.node;S.on=new Set(FLOWS.filter(f=>f.steps.some(s=>s[0]===id||s[1]===id)).map(f=>f.id));S.cur=0}
+ S.node=null;refresh()});
+$("steps").addEventListener("click",e=>{const b=e.target.closest("button[data-i]");if(b){jump(+b.dataset.i);$("info").scrollIntoView({block:"nearest"})}});
+document.addEventListener("keydown",e=>{if(e.target.closest("input,select,textarea"))return;if(e.key==="ArrowRight")go(1);else if(e.key==="ArrowLeft")go(-1);else if(e.key==="Escape"&&S.node){S.node=null;paint()}});
+const tip=$("tip");
+function showTip(n,x,y){const d=BY[n.dataset.n];
+ const users=FLOWS.flatMap(f=>f.steps.filter(s=>s[0]===d.id||s[1]===d.id).map(s=>f.name)).filter((v,i,a)=>a.indexOf(v)===i);
+ tip.innerHTML=`<b>${esc(d.t)}</b>${d.full?`<code>${esc(d.full)}</code>`:d.s?`<span style="color:#8ea0c4">${esc(d.s)}</span><br>`:""}${esc(INFO[d.id]||"")}${users.length?`<div class="u">Used in: ${esc(users.join(", "))}</div>`:""}`;
+ tip.style.display="block";placeTip(x,y)}
+function placeTip(x,y){const r=tip.getBoundingClientRect(),W=innerWidth,H=innerHeight;
+ tip.style.left=Math.max(8,Math.min(x+16,W-r.width-8))+"px";tip.style.top=(y+16+r.height>H?Math.max(8,y-r.height-12):y+16)+"px"}
+svg.addEventListener("mouseover",e=>{const n=e.target.closest("[data-n]");if(n)showTip(n,e.clientX,e.clientY)});
+svg.addEventListener("mousemove",e=>{if(tip.style.display==="block"&&e.target.closest("[data-n]"))placeTip(e.clientX,e.clientY)});
+svg.addEventListener("mouseout",e=>{const n=e.target.closest("[data-n]");if(n&&!n.contains(e.relatedTarget))tip.style.display="none"});
+svg.addEventListener("focusin",e=>{const n=e.target.closest("[data-n]");if(n){const r=n.getBoundingClientRect();showTip(n,r.right,r.top)}});
+svg.addEventListener("focusout",()=>{tip.style.display="none"});
+addEventListener("scroll",()=>{tip.style.display="none"},{passive:true});
+// ── narration (browser speech synthesis; nothing leaves the device) ──
+const synth=window.speechSynthesis;let voice=null,utt=null;
+const pickVoice=()=>{const v=synth?synth.getVoices():[];voice=v.find(x=>/en[-_]US/i.test(x.lang)&&/natural|neural|online/i.test(x.name))||v.find(x=>/^en/i.test(x.lang)&&x.localService)||v.find(x=>/^en/i.test(x.lang))||null};
+if(synth){pickVoice();synth.onvoiceschanged=pickVoice}
+const ears=t=>String(t).replace(/[{}*]/g,"").replace(/→/g," to ").replace(/_/g," ").replace(/\bcb-/g,"C B ").replace(/\bOCI\b/g,"O C I").replace(/\bRPST\b/g,"R P S T").replace(/\bJWT\b/g,"J W T").replace(/\bJWKS\b/g,"J W K S").replace(/\bCSRF\b/g,"C S R F").replace(/\bPKCE\b/g,"pixie").replace(/\bONS\b/g,"notifications").replace(/\bIAM\b/g,"I A M").replace(/\bKMS\b/g,"K M S").replace(/\bHSM\b/g,"H S M").replace(/\bTLS\b/g,"T L S").replace(/\bSMTP\b/g,"S M T P").replace(/\bUI\b/g,"U I").replace(/\bAPI\b/g,"A P I").replace(/~\/\.oci\/sessions/g,"your O C I sessions folder").replace(/\s+/g," ");
+function line(s){return (s.k===0&&INTRO[s.f.id]?INTRO[s.f.id]+" ":"")+(s.say||s.t+". "+(s.d||""))}
+function hush(){if(synth){utt=null;synth.cancel()}}
+function stopVoice(){S.voice=false;hush();$("voice").setAttribute("aria-pressed","false")}
+function speak(){
+ if(!S.voice||!synth)return;hush();
+ const q=seq();if(!q.length||S.mode!=="walk"||!S.play)return;
+ const s=q[S.cur%q.length],u=new SpeechSynthesisUtterance(ears(line(s)));
+ if(voice)u.voice=voice;u.lang=voice?voice.lang:"en-US";u.rate=S.speed===0.5?0.85:S.speed===2?1.2:1;
+ u.onend=()=>{if(utt!==u||!S.voice||!S.play)return;const q2=seq();
+  if(S.cur%q2.length===q2.length-1){stopVoice();paint();return}
+  S.cur=(S.cur+1)%q2.length;S.t0=clock;paint();speak()};
+ utt=u;synth.speak(u)}
+$("voice").onclick=()=>{
+ if(!synth){$("info").innerHTML=`<div class="big">&#128263;</div><div><b>Narration isn't available here</b><p>This browser has no speech voice. Use Step through and read the strip instead.</p></div>`;return}
+ if(S.voice){stopVoice();paint();return}
+ if(!seq().length){S.on=new Set(FLOWS.map(f=>f.id));chips()}
+ S.voice=true;S.mode="walk";S.play=true;S.node=null;S.t0=clock;$("voice").setAttribute("aria-pressed","true");paint();speak()};
+addEventListener("pagehide",hush);
+build();refresh();requestAnimationFrame(tick);
+}
+</script></body></html>

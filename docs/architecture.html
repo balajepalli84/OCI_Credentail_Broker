@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Credential Broker Architecture</title>
+<meta name="claude:search" content="Interactive architecture walkthrough of a just-in-time OCI credential broker built on API Gateway, Functions, NoSQL and a WORM Object Storage bucket. Pick one of nine steps to light up its route across the service map, then open each numbered hop to see what the service does. Navy and blue on white, like a system map with expandable detail panels.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* VOICE work: technical explainer for engineers and security reviewers
+   IDEA a transit route map of the tenancy: services are stations, each step is one line ridden end to end
+   PICTURE full-width service map; the chosen step's hops light up in order, numbered, with a token riding them
+   COLOUR white ground, navy band (the app's top bar), blue #2557d6 for the live route, coral token
+   TYPE Inter 800 display + Inter text, JetBrains Mono for policy text
+   LAYOUT navy band with title and step picker; map full width; hop list under it; service and data expanders below in two columns */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1330);--ink:light-dark(#14203f,#e7ecfb);--mut:light-dark(#56617a,#a6b2d3);--line:light-dark(#dfe4ee,#26345e);--panel:light-dark(#f5f7fc,#111d42);--blue:light-dark(#2557d6,#7aa2ff);--soft:light-dark(#e8eefc,#1a2a5c);--navy1:#0e1a42;--navy2:#1c2f6e;--coral:#ff6b5b;--code:light-dark(#0f1730,#070d22)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:linear-gradient(90deg,var(--navy1),var(--navy2));color:#fff;padding-bottom:18px}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0 0 8px;font-weight:800;text-wrap:balance}
+.lede{color:#c9d4f5;max-width:72ch;margin:0 0 18px}
+.steps{display:flex;flex-wrap:wrap;gap:6px}
+.steps button{font:600 14px Inter,sans-serif;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:#dfe6fb;border-radius:8px;padding:9px 12px;min-height:44px;cursor:pointer;display:flex;gap:8px;align-items:center}
+.steps button:hover{background:rgba(255,255,255,.12)}
+.steps button[aria-selected=true]{background:#fff;color:var(--navy1);border-color:#fff}
+.steps b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--coral);color:#fff;font-size:12px}
+.map{padding-top:18px}
+.mapbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.mapbar h2{font-size:22px;margin:0;letter-spacing:-.01em}
+.ctl{display:flex;gap:6px}
+.btn{font:600 14px Inter,sans-serif;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:0 14px;min-height:44px;cursor:pointer}
+.btn:hover{border-color:var(--blue)}
+.btn:focus-visible,.steps button:focus-visible,.xh:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+#svg{display:block;width:100%;min-width:940px;height:auto}
+.note{color:var(--mut);font-size:13px;margin:8px 0 0}
+.sum{font-size:17px;max-width:80ch;margin:14px 0 12px}
+.hops{display:grid;gap:8px}
+.x{border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.xh{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:10px 14px;min-height:44px;cursor:pointer}
+.xh:hover{background:var(--panel)}
+.pm{flex:none;width:22px;height:22px;border-radius:6px;border:1px solid var(--blue);color:var(--blue);display:grid;place-items:center;font-weight:800;line-height:1}
+.num{flex:none;width:26px;height:26px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font-size:13px;font-weight:700}
+.route{font-weight:650}.route i{font-style:normal;color:var(--mut);font-weight:500}
+.lab{color:var(--mut);font-size:14px}
+.xb{padding:2px 16px 14px 52px;color:var(--ink)}
+.xb p{margin:6px 0}
+.tag{display:inline-block;font:12.5px "JetBrains Mono",Consolas,monospace;background:var(--soft);color:var(--ink);border-radius:5px;padding:2px 7px;margin:2px 4px 2px 0;overflow-wrap:anywhere}
+pre{background:var(--code);color:#d7deef;font:12.5px/1.6 "JetBrains Mono",Consolas,monospace;padding:12px 14px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+h3{font-size:20px;margin:0 0 10px;letter-spacing:-.01em}
+.grp{display:grid;gap:8px}
+.sm{width:100%;max-width:560px;height:auto;display:block;color:var(--ink)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{color:var(--mut);font-weight:600}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.xb{padding-left:16px}.steps button{flex:1 1 calc(50% - 6px)}}
+@media(prefers-reduced-motion:reduce){#tok{display:none}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <h1>How the OCI Credential Broker works, hop by hop</h1>
+  <p class="lede">Every request rides the same stations: API Gateway in, one Function deciding, NoSQL holding state, a retention-locked bucket recording each transaction, and IAM enforcing a policy that ends itself. Pick a step to see its route.</p>
+  <div class="steps" id="steps" role="tablist" aria-label="Workflow steps"></div>
+</div></header>
+
+<main class="band map"><div class="wrap">
+  <div class="mapbar"><h2 id="stitle"></h2>
+    <div class="ctl"><button class="btn" id="prev" aria-label="Previous step">← Previous</button><button class="btn" id="next" aria-label="Next step">Next →</button></div></div>
+  <figure style="margin:0">
+    <div class="scroll"><svg id="svg" viewBox="0 0 1230 650" role="img" aria-label="Service map of the credential broker; the selected step's hops are numbered and highlighted"></svg></div>
+    <figcaption class="note">Blue lines are the selected step, numbered in order; grey lines are every other connection. Swipe sideways on a phone. Arrow keys also change step.</figcaption>
+  </figure>
+  <p class="sum" id="ssum"></p>
+  <div class="hops" id="hops"></div>
+</div></main>
+
+<section class="band" style="border-top:1px solid var(--line)"><div class="wrap cols">
+  <div><h3>What each service does</h3><div class="grp" id="svcs"></div></div>
+  <div>
+    <h3>Request states</h3>
+    <svg class="sm" viewBox="0 0 560 250" role="img" aria-label="State machine: pending moves to active, denied, cancelled, expired or failed; active moves to expired, revoked or failed">
+      <defs><marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <g font-size="13" font-family="Inter,sans-serif" text-anchor="middle">
+        <g fill="none" stroke="currentColor" stroke-opacity=".5" stroke-width="1.5" marker-end="url(#am)">
+          <path d="M120 125H218"/><path d="M325 125H418"/><path d="M270 100V62H418" /><path d="M270 150V188H418"/>
+          <path d="M70 100V30H418"/><path d="M70 150V222H418"/><path d="M110 105L418 62" stroke-dasharray="4 4"/>
+        </g>
+        <rect x="20" y="100" width="100" height="50" rx="25" fill="#fff3df" stroke="#a85d06"/><text x="70" y="130" fill="#a85d06" font-weight="700">pending</text>
+        <rect x="220" y="100" width="105" height="50" rx="25" fill="#e5f5ec" stroke="#12804c"/><text x="272" y="130" fill="#12804c" font-weight="700">active</text>
+        <g fill="var(--ink)"><text x="480" y="35">denied</text><text x="480" y="67">expired</text><text x="480" y="130">revoked</text><text x="480" y="193">failed</text><text x="480" y="227">cancelled</text></g>
+        <g fill="var(--mut)" font-size="11.5"><text x="168" y="117">approved</text><text x="372" y="117">end early</text><text x="230" y="24">deny + reason</text><text x="230" y="240">requester cancels</text><text x="340" y="56">time's up</text><text x="340" y="182">IAM error</text></g>
+      </g>
+    </svg>
+    <p class="note">Each change appends to the request's <code>history</code> in NoSQL (status, who, when, note) and writes a WORM event. Unanswered requests go pending → expired after the approval window.</p>
+    <h3 style="margin-top:22px">Data and integrity</h3><div class="grp" id="data"></div>
+  </div>
+</div></section>
+
+<script>
+{
+const N={
+ req:{x:95,y:130,t:"Requester",s:"browser"},appr:{x:95,y:320,t:"Approver / Admin",s:"browser"},cli:{x:95,y:600,t:"OCI CLI / SDK",s:"requester's laptop"},
+ idd:{x:330,y:50,t:"Identity domain",s:"Default domain"},gw:{x:330,y:230,t:"API Gateway",s:"public subnet"},ons:{x:330,y:410,t:"Notifications",s:"ONS topics"},mail:{x:330,y:520,t:"Email Delivery",s:"SMTP"},
+ api:{x:590,y:230,t:"cb-api",s:"Function · RPST"},swp:{x:590,y:420,t:"cb-sweeper",s:"Function · RPST"},sch:{x:590,y:540,t:"Resource Scheduler",s:"every 5 min"},
+ db:{x:930,y:55,t:"NoSQL Database",s:"state"},worm:{x:930,y:150,t:"WORM bucket",s:"Object Storage"},vault:{x:930,y:280,t:"Vault",s:"secrets"},kms:{x:930,y:380,t:"KMS HSM key",s:"JWT signing"},
+ iam:{x:1120,y:210,t:"IAM",s:"policies · compartments"},oci:{x:1120,y:600,t:"OCI services",s:"your resources"}};
+const ZONES=[[230,8,200,92,"Identity"],[238,186,184,100,"VCN · public subnet"],[492,186,196,412,"VCN · private subnet"],[790,18,432,420,"OCI services via Service Gateway"]];
+const LF={"api>db":.3,"api>worm":.3,"api>vault":.3,"api>kms":.3,"api>iam":.55,"swp>db":.25,"swp>worm":.25,"swp>vault":.25,"swp>iam":.42};
+const VIA={"mail>req":[[200,520],[200,175]],"req>cli":[[205,150],[205,600]],"api>mail":[[455,440]]};
+const H=(f,t,l,d,p,c)=>({f,t,l,d,p,c});
+const STEPS=[
+{n:"Sign in",sum:"The user opens the broker URL. API Gateway is the only thing reachable from the internet; it hands every call to the cb-api Function, which runs the OIDC sign-in against the OCI IAM Default domain and issues an encrypted session cookie.",hops:[
+H("req","gw","GET /broker/","TLS terminates at API Gateway in the public subnet. The deployment has two routes, / and /{req*}, both pointing at cb-api, and a per-client-IP rate limit. Access and execution logs go to OCI Logging.",["route /{req*} → ORACLE_FUNCTIONS_BACKEND","rate_key = CLIENT_IP"]),
+H("gw","api","invoke","The gateway calls the function as an ApiGateway principal. Inside, func.py converts the request to ASGI and serves the React UI (baked into the image) under a strict CSP with no inline script.",["Allow any-user to use functions-family … where request.principal.type='ApiGateway'"]),
+H("req","idd","authorize (PKCE)","/auth/login stores state, nonce and the PKCE verifier in a short-lived encrypted cookie and redirects to /oauth2/v1/authorize. MFA and sign-on rules are the identity domain's, not the broker's.",["response_type=code","code_challenge_method=S256"]),
+H("idd","api","code → ID token","The callback swaps the code (with the client secret read from Vault) for tokens, checks the ID token signature against the domain JWKS plus iss, aud, exp and nonce, and reads groups. CredentialBroker-Approvers and CredentialBroker-Admins become roles.",["groups claim or /userinfo fallback"]),
+H("api","worm","auth.login","The sign-in is written as the next object in the hash chain.",[]),
+H("gw","req","session cookie","One Set-Cookie: a Fernet-encrypted __Host- cookie (HttpOnly, Secure, SameSite=Lax, 8 h). Every write also needs the X-CSRF-Token header the UI gets from /api/me.",[])]},
+{n:"Build request",sum:"The form only offers what can be granted: compartments an admin marked requestable, verbs and families from an allow-list, and templates for common jobs. The exact IAM policy is previewed before anything is submitted.",hops:[
+H("req","gw","catalog · compartments","GET /api/catalog returns verbs, 42 services with families and resource types, blocked escalations (manage policies, groups, domains, vaults, keys and so on) and quick-start templates.",[]),
+H("gw","api","invoke","",[]),
+H("api","db","requestable list","Only rows with requestable = 'true' are returned, in tree order. The root tenancy is excluded unless an admin enables tenancy scope.",["index idx_requestable"]),
+H("api","iam","sync if stale","If the catalog is older than an hour, the function lists compartments with its own resource principal and updates the table, keeping each compartment's requestable flag and note.",["Allow dynamic-group cred-broker-functions to inspect compartments in tenancy"]),
+H("gw","req","policy preview + risk","POST /api/policy/preview returns the statements and a risk score (verb level, sensitive services, tenancy scope, duration). At or above the dual-approval threshold, two approvers are required.",[])]},
+{n:"Submit",sum:"Submitting creates the request row, writes the first chain object, and notifies the approver group. No secrets travel in the email, and there is no one-click approve link.",hops:[
+H("req","gw","POST /api/requests","Body: compartment, permissions, duration, justification, ticket. Validated against the allow-list, guardrails (max 10 permissions, 12 h, 5 open requests per user) and strict patterns, so free text never reaches a policy.",["X-CSRF-Token"]),
+H("gw","api","invoke","",[]),
+H("api","db","insert request","The row (id REQ-XXXXXXXXXX, status pending, history [Submitted]) is written if-absent. Indexed columns requester_email, status and created_at drive the lists.",["UpdateRowDetails option=IF_ABSENT"]),
+H("api","worm","created","The event body carries seq, prev_hash and its SHA-256 hash. It is written to chain/<seq>.json with If-None-Match: *, so two writers can never take the same seq.",[]),
+H("api","ons","publish","A message to the approvers topic, plus a copy to the events topic for SIEM or chat-ops.",["Allow … to use ons-topics in compartment id …"]),
+H("ons","appr","email","Each approver subscribed to the topic gets the request id, requester, scope, risk and a link to the portal.",[])]},
+{n:"Approve or deny",sum:"An approver decides in the portal. The rules live in the Function, not the UI: no self-approval, each approver counts once, critical risk needs two, and a conditional write stops a double-approve race.",hops:[
+H("appr","gw","POST /decision","Approve (optionally shortening the duration) or deny with a reason of at least 5 characters.",[]),
+H("gw","api","invoke","Separation of duties is checked here. A self-approval attempt is refused and recorded as decision.blocked_self_approval.",[]),
+H("api","db","update if_match","The decision is saved with if_match on the row version read moments earlier. If someone else changed the row first, the write fails and nothing is provisioned twice.",["if_match = row version"]),
+H("api","worm","decision","",[]),
+H("api","mail","deny: reason","A denial moves the request to denied and emails the requester the approver's reason through OCI Email Delivery. ONS cannot address one person, so per-user email uses SMTP.",[]),
+H("mail","req","email","",[])]},
+{n:"Provision",sum:"On approval the broker writes a new IAM policy that is bound to this request's RPST claims and to an expiry time, then stores a fresh key pair in Vault.",hops:[
+H("api","iam","create policy","Policy cred-broker-req-…, tagged with the request id, holding one statement per permission. Without a token carrying these claims, or after the timestamp, the statement grants nothing.",["Allow … to manage policies … where any {request.permission='POLICY_CREATE', request.permission='POLICY_DELETE'}"],
+"Allow any-user to read buckets in compartment id ocid1.compartment.oc1..app-prod\n  where all {request.principal.type='identityfederateddomainapp',\n             request.principal.ext_request_id='REQ-7KQ2M4XA9B',\n             request.principal.ext_email='alice@example.com',\n             request.utc-timestamp before '2026-12-08T22:00:00Z'}"),
+H("api","vault","store key pair","A new RSA-2048 key pair per grant. The private key lives only in a Vault secret encrypted by an HSM AES key; NoSQL keeps just the secret id and fingerprint.",["Allow … to manage secret-family … where target.vault.id = …"]),
+H("api","db","status active","The grant (policy id and name, statements, expires_at, secret id, fingerprint) is saved and history gains an Active entry.",[]),
+H("api","worm","provisioned","",[]),
+H("api","mail","approved","The requester is told who approved it and when it ends.",[]),
+H("mail","req","email","",[])]},
+{n:"Get credentials",sum:"Only the requester can retrieve, and only a limited number of times. Each retrieval mints a fresh RPST through workload identity federation, signed by a key that never leaves the HSM.",hops:[
+H("req","gw","POST /credentials","Owner-only. Capped at 5 retrievals per grant by default. The response is Cache-Control: no-store.",[]),
+H("gw","api","invoke","",[]),
+H("api","vault","read secret","The grant's private key is read with the function's resource principal.",[]),
+H("api","kms","Sign subject JWT","The JWT (iss = broker URL, sub = cred-broker, ext_email, ext_request_id, 5-minute life) is signed RS256 through KMS Sign. The private key cannot be exported.",["Allow … to use keys … where target.key.id = <jwt key>"]),
+H("api","idd","token exchange","POST /oauth2/v1/token with grant_type token-exchange, requested_token_type urn:oci:token-type:oci-rpst, the JWT and the grant's public key. The exchange client authenticates with its own secret.",[]),
+H("idd","gw","fetch JWKS","The Identity Propagation Trust validates the JWT against the broker's /.well-known/jwks.json, then returns an RPST whose principal carries ext_email and ext_request_id.",[]),
+H("api","worm","retrieved","",[]),
+H("gw","req","profile script","A bash or PowerShell snippet writes the key and token under ~/.oci/sessions/cb-req-…/ and appends a [cb-req-…] profile with security_token_file to ~/.oci/config.",[]),
+H("api","mail","retrieval notice","An email confirms the retrieval, so a stolen session cannot pull credentials unseen.",[])]},
+{n:"Use OCI",sum:"The requester works with the normal CLI or SDK. IAM evaluates the broker's policy on every call, so access stops at the expiry time even if nothing else runs.",hops:[
+H("req","cli","paste into terminal","oci os object list --bucket-name app-logs --profile cb-req-7kq2m4xa9b --auth security_token",[]),
+H("cli","oci","signed API call","Requests are signed with the grant's private key and carry the RPST as the security token.",[]),
+H("oci","iam","authorize","IAM matches the RPST principal against the grant statements: principal type, ext_request_id, ext_email and request.utc-timestamp before the expiry. Any mismatch means 404 or NotAuthorized.",[])]},
+{n:"Expire and sweep",sum:"Resource Scheduler invokes cb-sweeper every five minutes. It cleans up expired grants and stale requests, refreshes the compartment catalog, and re-verifies the transaction chain.",hops:[
+H("sch","swp","invoke","Cron */5 * * * *, action START_RESOURCE on the sweeper function. Only this schedule's dynamic group may invoke it.",["ALL {resource.type='resourceschedule', resource.id='…'}"]),
+H("swp","db","lease · scan","A lease row in cb_meta stops overlapping runs. Active rows past expires_at and pending rows past their approval deadline are selected by the status index.",[]),
+H("swp","iam","delete policy · sync","The grant policy is deleted, and compartments are re-synced if the catalog is more than an hour old.",[]),
+H("swp","vault","delete secret","The private key secret is scheduled for deletion.",[]),
+H("swp","worm","expired · verify","The run writes grant.expired or request.approval_timeout, then reads back the last 200 chain objects and checks every hash and link. A break raises audit.integrity_failed on the events topic.",[]),
+H("swp","mail","access ended","The user is told the grant ended, or that the request expired without a decision.",[])]},
+{n:"Administer",sum:"Admins control what is requestable and how strict the guardrails are, revoke live grants, and verify the WORM chain on demand. Every change is a chain event.",hops:[
+H("appr","gw","Admin page","Compartments, Active grants, Guardrails and Integrity tabs. Only members of CredentialBroker-Admins can use them.",[]),
+H("gw","api","invoke","",[]),
+H("api","iam","sync compartments","Sync now lists every compartment and reports added, updated and removed.",[]),
+H("api","db","flags, guardrails","Requestable toggles and notes go to cb_compartments. Guardrails (max duration, approval window, dual-approval threshold, retrieval cap) are stored in cb_meta and apply at once.",[]),
+H("api","worm","events · verify","settings.updated and compartment.updated are recorded. Verify last 500 or 5,000 re-reads the objects from the bucket, never from the NoSQL index.",[])]}];
+const SVC=[
+["API Gateway","The only public entry point. Terminates TLS, rate-limits per client IP, logs access, and routes everything under /broker to cb-api. Its ingress is limited to allowed_ingress_cidrs."],
+["cb-api Function","FastAPI app behind an ASGI bridge, on OCI Functions in a private subnet. Serves the React UI and JSON API, runs OIDC, sessions and CSRF, and enforces every rule. It calls OCI as itself through its resource principal (RPST); its config holds only identifiers and Vault secret OCIDs."],
+["cb-sweeper Function","The same image with CB_ROLE=sweeper. It expires grants, times out approvals, syncs compartments and verifies the chain."],
+["Resource Scheduler","Invokes cb-sweeper on a cron schedule. Grant policies expire by themselves, so a missed run delays only cleanup, not the end of access."],
+["Identity domain","Handles sign-in (confidential app, Authorization Code + PKCE, MFA), the approver and admin groups, and the token-exchange client. Its Identity Propagation Trust turns the broker's signed JWT into an RPST and propagates ext_email and ext_request_id."],
+["NoSQL Database","Holds state in four on-demand tables: cb_requests, cb_compartments, cb_audit (the chain index) and cb_meta (settings, sync marker, chain head, lease). Writes are conditional on the row version."],
+["WORM bucket","Records every transaction as chain/<seq>.json, hash-linked to the previous one. Retention rule locked, versioning off, customer-managed key. The functions may only create and read objects."],
+["Vault","Stores per-grant private keys and the bootstrap secrets (session key, OAuth client secrets, SMTP password). Secrets are encrypted by an HSM AES key."],
+["KMS HSM key","RSA-2048 signing key for the subject JWT. Only its public half leaves, published at /.well-known/jwks.json."],
+["IAM","Holds the broker's own least-privilege policies and the per-request grant policies it creates and deletes. It is also the compartment source."],
+["Notifications","The approvers topic (email subscriptions) and the events topic (SIEM or chat-ops). Messages carry no secrets."],
+["Email Delivery","Per-user SMTP mail: approved, denied with reason, credentials retrieved, access ended."]];
+const DATA=[
+["cb_requests","id, requester_email, status, created_at, doc JSON. The doc holds the permissions, risk, approvals, grant and the full state history."],
+["cb_compartments","id, requestable, doc (path, parent, depth, description, note). Synced from IAM; the requestable flag and note are kept across syncs."],
+["cb_audit · cb_meta","cb_audit indexes the chain by request_id, type and actor. cb_meta holds settings, the chain head hint, the sync marker and the sweeper lease."],
+["chain/<seq>.json","{seq, id, ts, type, actor, request_id, details, ip, user_agent, prev_hash, hash}. hash = SHA-256(prev_hash + canonical JSON). Written with If-None-Match: * into a retention-locked bucket."]];
+
+const svg=document.getElementById("svg"),NS="http://www.w3.org/2000/svg";
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const BW=150,BH=54;
+function edge(a,b,k){const s=N[a],t=N[b],v=VIA[k]||[];const pts=[[s.x,s.y],...v,[t.x,t.y]];
+ const clip=(c,o)=>{const dx=o[0]-c[0],dy=o[1]-c[1];const r=Math.min(dx?(BW/2+4)/Math.abs(dx):1e9,dy?(BH/2+4)/Math.abs(dy):1e9);return[c[0]+dx*r,c[1]+dy*r]};
+ pts[0]=clip(pts[0],pts[1]);pts[pts.length-1]=clip(pts[pts.length-1],pts[pts.length-2]);return pts}
+function off(pts,d){if(!d)return pts;return pts.map((p,i)=>{const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)];const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1;return[p[0]-dy/L*d,p[1]+dx/L*d]})}
+const pd=p=>"M"+p.map(q=>q[0].toFixed(1)+" "+q[1].toFixed(1)).join("L");
+const all={};STEPS.forEach(s=>s.hops.forEach(h=>{const k=h.f+">"+h.t;all[k]=1}));
+let cur=0,timer=null;
+function render(){
+ const st=STEPS[cur];let o=`<defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--blue)"/></marker><marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--line)"/></marker></defs>`;
+ o+=ZONES.map(z=>`<rect x="${z[0]}" y="${z[1]}" width="${z[2]}" height="${z[3]}" rx="14" fill="var(--soft)" fill-opacity=".55" stroke="var(--blue)" stroke-opacity=".35" stroke-dasharray="5 5"/><text x="${z[0]+12}" y="${z[1]+z[3]-9}" font-size="12" fill="var(--mut)" font-weight="600">${z[4]}</text>`).join("");
+ const used=new Set(st.hops.map(h=>h.f+">"+h.t));
+ o+=Object.keys(all).filter(k=>!used.has(k)).map(k=>{const[a,b]=k.split(">");const rev=all[b+">"+a]?(a<b?6:-6):0;return`<path d="${pd(off(edge(a,b,k),rev))}" fill="none" stroke="var(--line)" stroke-width="1.5" marker-end="url(#ag)"/>`}).join("");
+ const act=[],lab=[];
+ st.hops.forEach((h,i)=>{const k=h.f+">"+h.t,rev=used.has(h.t+">"+h.f)||all[h.t+">"+h.f]?(h.f<h.t?7:-7):0;const p=off(edge(h.f,h.t,k),rev);
+  act.push(`<path id="e${i}" data-i="${i}" d="${pd(p)}" fill="none" stroke="var(--blue)" stroke-width="3" stroke-linecap="round" marker-end="url(#ar)"/>`);
+  let bi=0,bl=0;for(let j=0;j<p.length-1;j++){const L=Math.hypot(p[j+1][0]-p[j][0],p[j+1][1]-p[j][1]);if(L>bl){bl=L;bi=j}}
+  const a=p[bi],b=p[bi+1],f=LF[k]||(used.has(h.t+">"+h.f)?(h.f<h.t?.3:.7):.5),mx=a[0]+(b[0]-a[0])*f,my=a[1]+(b[1]-a[1])*f;
+  lab.push(`<g data-i="${i}"><circle cx="${mx}" cy="${my}" r="11" fill="var(--blue)"/><text x="${mx}" y="${my+4.5}" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">${i+1}</text><text x="${mx+16}" y="${my+4.5}" font-size="12.5" font-weight="600" fill="var(--ink)" style="paint-order:stroke;stroke:var(--panel);stroke-width:5px">${esc(h.l)}</text></g>`)});
+ o+=act.join("");
+ o+=Object.entries(N).map(([k,n])=>{const on=st.hops.some(h=>h.f===k||h.t===k);return`<g><rect x="${n.x-BW/2}" y="${n.y-BH/2}" width="${BW}" height="${BH}" rx="10" fill="${on?"var(--bg)":"var(--panel)"}" stroke="${on?"var(--blue)":"var(--line)"}" stroke-width="${on?2:1.2}"/><text x="${n.x}" y="${n.y-3}" text-anchor="middle" font-size="14" font-weight="700" fill="${on?"var(--ink)":"var(--mut)"}">${n.t}</text><text x="${n.x}" y="${n.y+15}" text-anchor="middle" font-size="11.5" fill="var(--mut)">${n.s}</text></g>`}).join("");
+ o+=lab.join("")+`<circle id="tok" r="7" fill="#ff6b5b" stroke="#fff" stroke-width="2" visibility="hidden"/>`;
+ svg.innerHTML=o;
+ document.getElementById("stitle").textContent=`${cur+1}. ${st.n}`;
+ document.getElementById("ssum").textContent=st.sum;
+ document.getElementById("hops").innerHTML=st.hops.map((h,i)=>`<div class="x" data-i="${i}"><button class="xh" aria-expanded="false" id="hop-${cur}-${i}"><span class="pm">+</span><span class="num">${i+1}</span><span><span class="route">${esc(N[h.f].t)} <i>→</i> ${esc(N[h.t].t)}</span><br><span class="lab">${esc(h.l)}</span></span></button><div class="xb" hidden>${h.d?`<p>${esc(h.d)}</p>`:`<p>${esc(N[h.t].t)} hands the call on unchanged; see the next hop.</p>`}${h.p&&h.p.length?h.p.map(t=>`<span class="tag">${esc(t)}</span>`).join(""):""}${h.c?`<pre>${esc(h.c)}</pre>`:""}</div></div>`).join("");
+ document.querySelectorAll("#steps button").forEach((b,i)=>b.setAttribute("aria-selected",i===cur));
+ animate();
+}
+function animate(){
+ clearTimeout(timer);if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+ const tok=document.getElementById("tok"),n=STEPS[cur].hops.length;let i=0,t0=null;
+ const step=ts=>{const p=document.getElementById("e"+i);if(!p||!tok)return;if(t0===null)t0=ts;const L=p.getTotalLength(),k=Math.min(1,(ts-t0)/Math.max(600,L*3.2)),pt=p.getPointAtLength(L*k);tok.setAttribute("cx",pt.x);tok.setAttribute("cy",pt.y);tok.setAttribute("visibility","visible");
+  if(k<1)timer=setTimeout(()=>requestAnimationFrame(step),16);else{i=(i+1)%n;t0=null;timer=setTimeout(()=>requestAnimationFrame(step),i?220:1400)}};
+ requestAnimationFrame(step)}
+function go(i){cur=(i+STEPS.length)%STEPS.length;try{sessionStorage.setItem("cb-arch-step",cur)}catch(e){}render()}
+document.getElementById("steps").innerHTML=STEPS.map((s,i)=>`<button role="tab" id="step-${i}"><b>${i+1}</b>${s.n}</button>`).join("");
+document.getElementById("steps").addEventListener("click",e=>{const b=e.target.closest("button");if(b)go(+b.id.split("-")[1])});
+document.getElementById("prev").onclick=()=>go(cur-1);document.getElementById("next").onclick=()=>go(cur+1);
+document.addEventListener("keydown",e=>{if(e.target.closest("input,textarea"))return;if(e.key==="ArrowRight")go(cur+1);if(e.key==="ArrowLeft")go(cur-1)});
+const toggle=x=>{const b=x.querySelector(".xh"),body=x.querySelector(".xb"),open=body.hidden;body.hidden=!open;b.setAttribute("aria-expanded",open);b.querySelector(".pm").textContent=open?"−":"+"};
+document.addEventListener("click",e=>{const b=e.target.closest(".xh");if(b)toggle(b.parentElement)});
+const hl=(i,on)=>{const p=document.getElementById("e"+i);if(p)p.setAttribute("stroke-width",on?6:3)};
+document.getElementById("hops").addEventListener("mouseover",e=>{const x=e.target.closest(".x");document.querySelectorAll("#svg path[data-i]").forEach(p=>p.setAttribute("stroke-width",3));if(x)hl(x.dataset.i,true)});
+const box=(a,b)=>`<div class="x"><button class="xh" aria-expanded="false"><span class="pm">+</span><span class="route">${esc(a)}</span></button><div class="xb" hidden style="padding-left:50px"><p>${esc(b)}</p></div></div>`;
+document.getElementById("svcs").innerHTML=SVC.map(s=>box(s[0],s[1])).join("");
+document.getElementById("data").innerHTML=DATA.map(s=>box(s[0],s[1])).join("");
+let saved=0;try{saved=+(sessionStorage.getItem("cb-arch-step")||0)}catch(e){}
+go(saved);
+}
+</script>
+</body>
+</html>

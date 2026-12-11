@@ -1,0 +1,1127 @@
+{
+ "version": "2026-12-08",
+ "verbs": [
+  {
+   "name": "inspect",
+   "label": "Inspect",
+   "level": 1,
+   "summary": "List resources",
+   "description": "List resources without access to confidential info or user-specified metadata."
+  },
+  {
+   "name": "read",
+   "label": "Read",
+   "level": 2,
+   "summary": "Inspect + get details",
+   "description": "Everything in inspect, plus get user-specified metadata and the resource itself (e.g. download an object)."
+  },
+  {
+   "name": "use",
+   "label": "Use",
+   "level": 3,
+   "summary": "Read + work with existing",
+   "description": "Everything in read, plus work with existing resources (actions vary by resource). Usually cannot create or delete."
+  },
+  {
+   "name": "manage",
+   "label": "Manage",
+   "level": 4,
+   "summary": "Full control",
+   "description": "All permissions for the resource, including create and delete."
+  }
+ ],
+ "services": [
+  {
+   "id": "all",
+   "name": "All resources",
+   "sensitivity": "privileged",
+   "families": [
+    {
+     "name": "all-resources",
+     "description": "Every OCI resource type in the compartment."
+    }
+   ],
+   "resources": []
+  },
+  {
+   "id": "compute",
+   "name": "Compute",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "instance-family",
+     "description": "Instances, images, console connections, console histories, app catalog listings.",
+     "members": [
+      "instances",
+      "instance-images",
+      "instance-console-connection",
+      "console-histories",
+      "app-catalog-listing",
+      "volume-attachments",
+      "vnic-attachments"
+     ]
+    },
+    {
+     "name": "compute-management-family",
+     "description": "Instance configurations, instance pools and cluster networks.",
+     "members": [
+      "instance-configurations",
+      "instance-pools",
+      "cluster-networks"
+     ]
+    },
+    {
+     "name": "instance-agent-family",
+     "description": "Oracle Cloud Agent plugins.",
+     "members": [
+      "instance-agent-plugins"
+     ]
+    },
+    {
+     "name": "instance-agent-command-family",
+     "description": "Run Command on instances.",
+     "members": [
+      "instance-agent-commands"
+     ]
+    }
+   ],
+   "resources": [
+    "instances",
+    "instance-images",
+    "instance-console-connection",
+    "console-histories",
+    "app-catalog-listing",
+    "instance-configurations",
+    "instance-pools",
+    "cluster-networks",
+    "dedicated-vm-hosts",
+    "compute-capacity-reservations",
+    "compute-image-capability-schema"
+   ]
+  },
+  {
+   "id": "block-storage",
+   "name": "Block Volume",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "volume-family",
+     "description": "Block volumes, boot volumes, backups, volume groups and backup policies.",
+     "members": [
+      "volumes",
+      "volume-attachments",
+      "volume-backups",
+      "boot-volume-backups",
+      "backup-policies",
+      "backup-policy-assignments",
+      "volume-groups",
+      "volume-group-backups"
+     ]
+    }
+   ],
+   "resources": [
+    "volumes",
+    "volume-attachments",
+    "volume-backups",
+    "boot-volume-backups",
+    "backup-policies",
+    "backup-policy-assignments",
+    "volume-groups",
+    "volume-group-backups"
+   ]
+  },
+  {
+   "id": "networking",
+   "name": "Networking",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "virtual-network-family",
+     "description": "VCNs, subnets, gateways, route tables, security lists, NSGs, DRGs, IPs and VNICs.",
+     "members": [
+      "vcns",
+      "subnets",
+      "route-tables",
+      "network-security-groups",
+      "security-lists",
+      "dhcp-options",
+      "private-ips",
+      "public-ips",
+      "ipv6s",
+      "internet-gateways",
+      "nat-gateways",
+      "service-gateways",
+      "local-peering-gateways",
+      "remote-peering-connections",
+      "drgs",
+      "drg-attachments",
+      "drg-route-tables",
+      "cpes",
+      "ipsec-connections",
+      "cross-connects",
+      "cross-connect-groups",
+      "virtual-circuits",
+      "vnics",
+      "vnic-attachments",
+      "vlans",
+      "byoip-ranges",
+      "public-ip-pools"
+     ]
+    }
+   ],
+   "resources": [
+    "vcns",
+    "subnets",
+    "route-tables",
+    "network-security-groups",
+    "security-lists",
+    "dhcp-options",
+    "private-ips",
+    "public-ips",
+    "ipv6s",
+    "internet-gateways",
+    "nat-gateways",
+    "service-gateways",
+    "local-peering-gateways",
+    "remote-peering-connections",
+    "drgs",
+    "drg-attachments",
+    "cpes",
+    "ipsec-connections",
+    "cross-connects",
+    "virtual-circuits",
+    "vnics",
+    "vnic-attachments",
+    "vlans"
+   ]
+  },
+  {
+   "id": "load-balancer",
+   "name": "Load Balancing",
+   "sensitivity": "normal",
+   "families": [],
+   "resources": [
+    "load-balancers",
+    "network-load-balancers"
+   ]
+  },
+  {
+   "id": "object-storage",
+   "name": "Object Storage",
+   "sensitivity": "sensitive",
+   "families": [
+    {
+     "name": "object-family",
+     "description": "Buckets and objects.",
+     "members": [
+      "objectstorage-namespaces",
+      "buckets",
+      "objects"
+     ]
+    }
+   ],
+   "resources": [
+    "objectstorage-namespaces",
+    "buckets",
+    "objects"
+   ]
+  },
+  {
+   "id": "file-storage",
+   "name": "File Storage",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "file-family",
+     "description": "File systems, mount targets and export sets.",
+     "members": [
+      "file-systems",
+      "mount-targets",
+      "export-sets"
+     ]
+    }
+   ],
+   "resources": [
+    "file-systems",
+    "mount-targets",
+    "export-sets",
+    "filesystem-snapshot-policies",
+    "replications"
+   ]
+  },
+  {
+   "id": "database",
+   "name": "Base Database & Exadata",
+   "sensitivity": "sensitive",
+   "families": [
+    {
+     "name": "database-family",
+     "description": "DB systems, DB homes, databases, backups and Exadata infrastructure.",
+     "members": [
+      "db-systems",
+      "db-nodes",
+      "db-homes",
+      "databases",
+      "pluggable-databases",
+      "backups",
+      "backup-destinations",
+      "cloud-exadata-infrastructures",
+      "cloud-vmclusters",
+      "data-guard-associations"
+     ]
+    }
+   ],
+   "resources": [
+    "db-systems",
+    "db-nodes",
+    "db-homes",
+    "databases",
+    "pluggable-databases",
+    "backups",
+    "cloud-exadata-infrastructures",
+    "cloud-vmclusters"
+   ]
+  },
+  {
+   "id": "autonomous-database",
+   "name": "Autonomous Database",
+   "sensitivity": "sensitive",
+   "families": [
+    {
+     "name": "autonomous-database-family",
+     "description": "Autonomous databases and their backups.",
+     "members": [
+      "autonomous-databases",
+      "autonomous-backups",
+      "autonomous-container-databases",
+      "autonomous-exadata-infrastructures"
+     ]
+    }
+   ],
+   "resources": [
+    "autonomous-databases",
+    "autonomous-backups",
+    "autonomous-container-databases"
+   ]
+  },
+  {
+   "id": "mysql",
+   "name": "MySQL HeatWave",
+   "sensitivity": "sensitive",
+   "families": [
+    {
+     "name": "mysql-family",
+     "description": "MySQL DB systems, backups and configurations.",
+     "members": [
+      "mysql-instances",
+      "mysql-backups",
+      "mysql-configurations",
+      "mysql-replicas",
+      "mysql-channels"
+     ]
+    }
+   ],
+   "resources": [
+    "mysql-instances",
+    "mysql-backups",
+    "mysql-configurations"
+   ]
+  },
+  {
+   "id": "nosql",
+   "name": "NoSQL Database",
+   "sensitivity": "sensitive",
+   "families": [
+    {
+     "name": "nosql-family",
+     "description": "NoSQL tables, rows and indexes.",
+     "members": [
+      "nosql-tables",
+      "nosql-rows",
+      "nosql-indexes"
+     ]
+    }
+   ],
+   "resources": [
+    "nosql-tables",
+    "nosql-rows",
+    "nosql-indexes"
+   ]
+  },
+  {
+   "id": "oke",
+   "name": "Kubernetes Engine (OKE)",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "cluster-family",
+     "description": "Clusters, node pools and work requests.",
+     "members": [
+      "clusters",
+      "cluster-node-pools",
+      "cluster-work-requests"
+     ]
+    }
+   ],
+   "resources": [
+    "clusters",
+    "cluster-node-pools",
+    "cluster-work-requests",
+    "cluster-virtualnode-pools"
+   ]
+  },
+  {
+   "id": "container-registry",
+   "name": "Container Registry",
+   "sensitivity": "normal",
+   "families": [],
+   "resources": [
+    "repos"
+   ]
+  },
+  {
+   "id": "container-instances",
+   "name": "Container Instances",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "compute-container-family",
+     "description": "Container instances and their containers.",
+     "members": [
+      "compute-container-instances",
+      "compute-containers"
+     ]
+    }
+   ],
+   "resources": [
+    "compute-container-instances",
+    "compute-containers"
+   ]
+  },
+  {
+   "id": "functions",
+   "name": "Functions",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "functions-family",
+     "description": "Function applications, functions and invocations.",
+     "members": [
+      "fn-app",
+      "fn-function",
+      "fn-invocation"
+     ]
+    }
+   ],
+   "resources": [
+    "fn-app",
+    "fn-function",
+    "fn-invocation"
+   ]
+  },
+  {
+   "id": "api-gateway",
+   "name": "API Gateway",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "api-gateway-family",
+     "description": "Gateways, deployments, APIs, certificates.",
+     "members": [
+      "api-gateways",
+      "api-deployments",
+      "api-definitions",
+      "api-gateway-certificates"
+     ]
+    }
+   ],
+   "resources": [
+    "api-gateways",
+    "api-deployments",
+    "api-definitions"
+   ]
+  },
+  {
+   "id": "devops",
+   "name": "DevOps",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "devops-family",
+     "description": "DevOps projects, pipelines, repositories and deployments.",
+     "members": [
+      "devops-projects",
+      "devops-repositories",
+      "devops-build-pipelines",
+      "devops-deploy-pipelines",
+      "devops-deployments",
+      "devops-connections"
+     ]
+    }
+   ],
+   "resources": [
+    "devops-projects",
+    "devops-repositories",
+    "devops-build-pipelines",
+    "devops-deploy-pipelines"
+   ]
+  },
+  {
+   "id": "dns",
+   "name": "DNS",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "dns",
+     "description": "DNS zones, records, steering policies and resolvers.",
+     "members": [
+      "dns-zones",
+      "dns-records",
+      "dns-traffic",
+      "dns-steering-policies",
+      "dns-steering-policy-attachments",
+      "dns-resolvers",
+      "dns-views",
+      "dns-tsig-keys"
+     ]
+    }
+   ],
+   "resources": [
+    "dns-zones",
+    "dns-records",
+    "dns-steering-policies",
+    "dns-resolvers",
+    "dns-views"
+   ]
+  },
+  {
+   "id": "streaming",
+   "name": "Streaming",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "stream-family",
+     "description": "Streams, stream pools and messages.",
+     "members": [
+      "stream-pools",
+      "streams",
+      "stream-push",
+      "stream-pull",
+      "connect-harness"
+     ]
+    }
+   ],
+   "resources": [
+    "stream-pools",
+    "streams",
+    "stream-push",
+    "stream-pull"
+   ]
+  },
+  {
+   "id": "queue",
+   "name": "Queue",
+   "sensitivity": "normal",
+   "families": [],
+   "resources": [
+    "queues"
+   ]
+  },
+  {
+   "id": "notifications",
+   "name": "Notifications",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "ons-family",
+     "description": "Topics and subscriptions.",
+     "members": [
+      "ons-topics",
+      "ons-subscriptions"
+     ]
+    }
+   ],
+   "resources": [
+    "ons-topics",
+    "ons-subscriptions"
+   ]
+  },
+  {
+   "id": "events",
+   "name": "Events",
+   "sensitivity": "normal",
+   "families": [],
+   "resources": [
+    "cloudevents-rules"
+   ]
+  },
+  {
+   "id": "monitoring",
+   "name": "Monitoring",
+   "sensitivity": "normal",
+   "families": [],
+   "resources": [
+    "metrics",
+    "alarms"
+   ]
+  },
+  {
+   "id": "logging",
+   "name": "Logging",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "logging-family",
+     "description": "Log groups, logs, agent configurations and log content.",
+     "members": [
+      "log-groups",
+      "log-content",
+      "unified-configuration"
+     ]
+    }
+   ],
+   "resources": [
+    "log-groups",
+    "log-content",
+    "unified-configuration"
+   ]
+  },
+  {
+   "id": "vault",
+   "name": "Vault & Key Management",
+   "sensitivity": "privileged",
+   "families": [
+    {
+     "name": "secret-family",
+     "description": "Vault secrets and secret bundles (secret contents).",
+     "members": [
+      "secrets",
+      "secret-bundles"
+     ]
+    }
+   ],
+   "resources": [
+    "vaults",
+    "keys",
+    "key-delegate",
+    "hsm-cluster",
+    "secrets",
+    "secret-bundles"
+   ]
+  },
+  {
+   "id": "certificates",
+   "name": "Certificates",
+   "sensitivity": "sensitive",
+   "families": [
+    {
+     "name": "certificate-authority-family",
+     "description": "Certificate authorities and CA bundles.",
+     "members": [
+      "certificate-authorities",
+      "certificate-authority-bundles",
+      "certificate-authority-associations"
+     ]
+    },
+    {
+     "name": "certificate-family",
+     "description": "Certificates and certificate bundles.",
+     "members": [
+      "certificates",
+      "certificate-bundles",
+      "certificate-associations"
+     ]
+    }
+   ],
+   "resources": [
+    "certificate-authorities",
+    "certificates",
+    "cabundles"
+   ]
+  },
+  {
+   "id": "bastion",
+   "name": "Bastion",
+   "sensitivity": "sensitive",
+   "families": [
+    {
+     "name": "bastion-family",
+     "description": "Bastions and bastion sessions.",
+     "members": [
+      "bastion",
+      "bastion-session"
+     ]
+    }
+   ],
+   "resources": [
+    "bastion",
+    "bastion-session"
+   ]
+  },
+  {
+   "id": "cloud-guard",
+   "name": "Cloud Guard",
+   "sensitivity": "sensitive",
+   "families": [
+    {
+     "name": "cloud-guard-family",
+     "description": "Cloud Guard targets, recipes, problems and responders.",
+     "members": []
+    }
+   ],
+   "resources": []
+  },
+  {
+   "id": "waf",
+   "name": "Web Application Firewall",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "waf-family",
+     "description": "WAF policies and firewalls.",
+     "members": [
+      "web-app-firewall",
+      "web-app-firewall-policy",
+      "waf-network-address-list"
+     ]
+    }
+   ],
+   "resources": [
+    "web-app-firewall",
+    "web-app-firewall-policy"
+   ]
+  },
+  {
+   "id": "data-science",
+   "name": "Data Science",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "data-science-family",
+     "description": "Projects, notebook sessions, models, jobs and deployments.",
+     "members": [
+      "data-science-projects",
+      "data-science-notebook-sessions",
+      "data-science-models",
+      "data-science-model-deployments",
+      "data-science-jobs",
+      "data-science-job-runs"
+     ]
+    }
+   ],
+   "resources": [
+    "data-science-projects",
+    "data-science-notebook-sessions",
+    "data-science-models",
+    "data-science-jobs"
+   ]
+  },
+  {
+   "id": "data-catalog",
+   "name": "Data Catalog",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "data-catalog-family",
+     "description": "Data catalogs and their data assets.",
+     "members": [
+      "data-catalogs",
+      "data-catalog-data-assets"
+     ]
+    }
+   ],
+   "resources": [
+    "data-catalogs"
+   ]
+  },
+  {
+   "id": "data-flow",
+   "name": "Data Flow",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "dataflow-family",
+     "description": "Data Flow applications and runs.",
+     "members": [
+      "dataflow-application",
+      "dataflow-run"
+     ]
+    }
+   ],
+   "resources": [
+    "dataflow-application",
+    "dataflow-run"
+   ]
+  },
+  {
+   "id": "data-integration",
+   "name": "Data Integration",
+   "sensitivity": "normal",
+   "families": [],
+   "resources": [
+    "dis-workspaces"
+   ]
+  },
+  {
+   "id": "analytics",
+   "name": "Analytics Cloud",
+   "sensitivity": "normal",
+   "families": [],
+   "resources": [
+    "analytics-instances"
+   ]
+  },
+  {
+   "id": "integration",
+   "name": "Integration",
+   "sensitivity": "normal",
+   "families": [],
+   "resources": [
+    "integration-instances"
+   ]
+  },
+  {
+   "id": "generative-ai",
+   "name": "Generative AI",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "generative-ai-family",
+     "description": "Models, endpoints, dedicated AI clusters and inference.",
+     "members": []
+    }
+   ],
+   "resources": [
+    "generative-ai-model",
+    "generative-ai-endpoint",
+    "generative-ai-dedicated-ai-cluster",
+    "generative-ai-chat",
+    "generative-ai-text-embedding"
+   ]
+  },
+  {
+   "id": "opensearch",
+   "name": "Search with OpenSearch",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "opensearch-family",
+     "description": "OpenSearch clusters.",
+     "members": [
+      "opensearch-clusters"
+     ]
+    }
+   ],
+   "resources": [
+    "opensearch-clusters"
+   ]
+  },
+  {
+   "id": "email",
+   "name": "Email Delivery",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "email-family",
+     "description": "Approved senders, suppressions and email domains.",
+     "members": [
+      "approved-senders",
+      "suppressions",
+      "email-domains"
+     ]
+    }
+   ],
+   "resources": [
+    "approved-senders",
+    "suppressions",
+    "email-domains"
+   ]
+  },
+  {
+   "id": "resource-manager",
+   "name": "Resource Manager",
+   "sensitivity": "sensitive",
+   "families": [
+    {
+     "name": "orm-family",
+     "description": "Stacks, jobs, templates and private endpoints.",
+     "members": [
+      "orm-stacks",
+      "orm-jobs",
+      "orm-config-source-providers",
+      "orm-templates",
+      "orm-private-endpoints"
+     ]
+    }
+   ],
+   "resources": [
+    "orm-stacks",
+    "orm-jobs",
+    "orm-templates"
+   ]
+  },
+  {
+   "id": "os-management",
+   "name": "OS Management Hub",
+   "sensitivity": "normal",
+   "families": [
+    {
+     "name": "osmh-family",
+     "description": "OS Management Hub resources.",
+     "members": []
+    }
+   ],
+   "resources": []
+  },
+  {
+   "id": "tagging",
+   "name": "Tagging",
+   "sensitivity": "sensitive",
+   "families": [],
+   "resources": [
+    "tag-namespaces",
+    "tag-defaults"
+   ]
+  },
+  {
+   "id": "governance",
+   "name": "Governance & Audit",
+   "sensitivity": "sensitive",
+   "families": [],
+   "resources": [
+    "audit-events",
+    "usage-budgets",
+    "usage-report",
+    "quota",
+    "work-requests",
+    "cloud-shell"
+   ]
+  },
+  {
+   "id": "iam",
+   "name": "Identity & Access (IAM)",
+   "sensitivity": "privileged",
+   "families": [],
+   "resources": [
+    "compartments",
+    "users",
+    "groups",
+    "dynamic-groups",
+    "policies",
+    "domains",
+    "identity-providers",
+    "network-sources",
+    "authentication-policies",
+    "tenancies"
+   ]
+  }
+ ],
+ "guardrails": {
+  "blocked": [
+   {
+    "verb": "manage",
+    "resource": "all-resources",
+    "reason": "Full administrator access is break-glass only."
+   },
+   {
+    "verb": "use",
+    "resource": "all-resources",
+    "reason": "Too broad: pick a specific family or resource type."
+   },
+   {
+    "verb": "manage",
+    "resource": "policies",
+    "reason": "Would allow privilege escalation."
+   },
+   {
+    "verb": "use",
+    "resource": "policies",
+    "reason": "Would allow privilege escalation."
+   },
+   {
+    "verb": "manage",
+    "resource": "users",
+    "reason": "Identity administration is not brokered."
+   },
+   {
+    "verb": "manage",
+    "resource": "groups",
+    "reason": "Identity administration is not brokered."
+   },
+   {
+    "verb": "use",
+    "resource": "groups",
+    "reason": "Group membership changes allow privilege escalation."
+   },
+   {
+    "verb": "manage",
+    "resource": "dynamic-groups",
+    "reason": "Identity administration is not brokered."
+   },
+   {
+    "verb": "manage",
+    "resource": "domains",
+    "reason": "Identity administration is not brokered."
+   },
+   {
+    "verb": "use",
+    "resource": "domains",
+    "reason": "Identity administration is not brokered."
+   },
+   {
+    "verb": "manage",
+    "resource": "identity-providers",
+    "reason": "Identity administration is not brokered."
+   },
+   {
+    "verb": "manage",
+    "resource": "authentication-policies",
+    "reason": "Identity administration is not brokered."
+   },
+   {
+    "verb": "manage",
+    "resource": "network-sources",
+    "reason": "Identity administration is not brokered."
+   },
+   {
+    "verb": "manage",
+    "resource": "tenancies",
+    "reason": "Tenancy administration is not brokered."
+   },
+   {
+    "verb": "manage",
+    "resource": "vaults",
+    "reason": "Vault deletion is irreversible; request through change management."
+   },
+   {
+    "verb": "manage",
+    "resource": "keys",
+    "reason": "Key deletion is irreversible; request through change management."
+   }
+  ]
+ },
+ "templates": [
+  {
+   "id": "readonly",
+   "name": "Read-only investigation",
+   "icon": "eye",
+   "description": "Look at everything in a compartment without changing anything.",
+   "duration_hours": 2,
+   "permissions": [
+    {
+     "verb": "read",
+     "resource": "instance-family"
+    },
+    {
+     "verb": "read",
+     "resource": "virtual-network-family"
+    },
+    {
+     "verb": "read",
+     "resource": "volume-family"
+    },
+    {
+     "verb": "read",
+     "resource": "log-content"
+    },
+    {
+     "verb": "read",
+     "resource": "metrics"
+    }
+   ]
+  },
+  {
+   "id": "objects",
+   "name": "Object Storage operator",
+   "icon": "box",
+   "description": "Read and write objects, manage bucket settings.",
+   "duration_hours": 4,
+   "permissions": [
+    {
+     "verb": "manage",
+     "resource": "objects"
+    },
+    {
+     "verb": "use",
+     "resource": "buckets"
+    }
+   ]
+  },
+  {
+   "id": "compute",
+   "name": "Compute operator",
+   "icon": "server",
+   "description": "Start, stop and reboot instances; use the console connection.",
+   "duration_hours": 4,
+   "permissions": [
+    {
+     "verb": "use",
+     "resource": "instance-family"
+    },
+    {
+     "verb": "read",
+     "resource": "virtual-network-family"
+    }
+   ]
+  },
+  {
+   "id": "network",
+   "name": "Network change",
+   "icon": "network",
+   "description": "Change security lists, NSGs and route tables in a change window.",
+   "duration_hours": 2,
+   "permissions": [
+    {
+     "verb": "manage",
+     "resource": "network-security-groups"
+    },
+    {
+     "verb": "manage",
+     "resource": "security-lists"
+    },
+    {
+     "verb": "use",
+     "resource": "route-tables"
+    },
+    {
+     "verb": "read",
+     "resource": "virtual-network-family"
+    }
+   ]
+  },
+  {
+   "id": "database",
+   "name": "Database operator",
+   "icon": "db",
+   "description": "Operate Autonomous Databases (start/stop/scale, backups).",
+   "duration_hours": 4,
+   "permissions": [
+    {
+     "verb": "use",
+     "resource": "autonomous-database-family"
+    },
+    {
+     "verb": "read",
+     "resource": "metrics"
+    }
+   ]
+  },
+  {
+   "id": "oke",
+   "name": "Kubernetes operator",
+   "icon": "k8s",
+   "description": "Use OKE clusters and node pools (kubeconfig access).",
+   "duration_hours": 4,
+   "permissions": [
+    {
+     "verb": "use",
+     "resource": "cluster-family"
+    },
+    {
+     "verb": "read",
+     "resource": "virtual-network-family"
+    }
+   ]
+  }
+ ]
+}

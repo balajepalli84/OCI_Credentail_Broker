@@ -1,0 +1,13 @@
+{
+  "schemas": ["urn:ietf:params:scim:schemas:oracle:idcs:IdentityPropagationTrust"],
+  "name": "cred-broker-jwt-to-rpst",
+  "type": "JWT",
+  "active": true,
+  "issuer": "https://broker.example.com",
+  "publicKeyEndpoint": "https://broker.example.com/.well-known/jwks.json",
+  "oauthClients": ["<CB_EXCHANGE_CLIENT_ID>"],
+  "allowImpersonation": true,
+  "subjectType": "Resource",
+  "impersonatingResource": "cred-broker",
+  "claimPropagations": ["ext_email", "ext_request_id"]
+}

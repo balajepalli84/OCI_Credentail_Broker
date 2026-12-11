@@ -1,0 +1,11 @@
+**
+!backend/
+!backend/requirements-runtime.txt
+!backend/app/
+!backend/app/**
+!functions/
+!functions/Dockerfile
+!functions/func.py
+!functions/requirements.txt
+**/__pycache__/
+**/*.pyc

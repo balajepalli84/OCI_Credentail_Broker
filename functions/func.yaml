@@ -1,0 +1,6 @@
+schema_version: 20180708
+name: cred-broker
+version: 1.0.0
+runtime: docker
+memory: 1024
+timeout: 60

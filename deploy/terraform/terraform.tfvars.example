@@ -1,0 +1,14 @@
+region              = "us-ashburn-1"
+# home_region       = "us-ashburn-1" # set when regional resources are deployed outside the tenancy home region
+tenancy_ocid        = "ocid1.tenancy.oc1..aaaa"
+compartment_ocid    = "ocid1.compartment.oc1..aaaa" # broker resources live here
+function_archive    = "../../.scratch-data/broker-function.zip"
+
+approver_emails = ["cloud-approvers@example.com"]
+# Optional SMTP for direct requester email. Supply any password through TF_VAR_smtp_password.
+# email_from    = "cred-broker@example.com"
+# smtp_host     = "smtp.email.us-ashburn-1.oci.oraclecloud.com"
+# smtp_username = "ocid1.user.oc1..aaaa@ocid1.tenancy.oc1..aaaa.xx.com"
+
+allowed_ingress_cidrs = ["203.0.113.0/24"] # your corporate egress
+# worm_lock_time      = "2027-01-15T00:00:00Z" # locks retention irreversibly

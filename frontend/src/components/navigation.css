@@ -1,0 +1,28 @@
+.topbar { position: sticky; top: 0; z-index: 30; background: linear-gradient(105deg, #122446, #213f7b); box-shadow: 0 2px 8px #10244926; }
+.topbar-in { display: flex; align-items: center; gap: 18px; height: 56px; padding: 0 22px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; color: var(--navy); white-space: nowrap; }
+.brand img { width: 26px; height: 26px; }
+.brand:hover { text-decoration: none; }
+.nav { display: flex; gap: 2px; }
+.nav a { color: #edf3ff; padding: 7px 10px; border-radius: 6px; font-weight: 550; white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; }
+.nav a:hover, .nav a.active { background: #ffffff26; color: #fff; text-decoration: none; }
+.nav .badge { background: var(--blue); color: #fff; border-radius: 999px; font-size: 11px; line-height: 17px; padding: 0 6px; font-weight: 700; }
+.search { position: relative; flex: 1; max-width: 460px; margin-left: auto; }
+.search input { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 8px 11px; background: var(--panel-2); color: var(--text); outline: none; }
+.search input:focus { box-shadow: 0 0 0 3px rgba(120, 160, 255, .45); }
+.search-pop { position: absolute; top: calc(100% + 6px); left: 0; right: 0; background: #fff; color: var(--text); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); padding: 6px; max-height: 420px; overflow: auto; animation: fade .12s; }
+.search-pop .grp { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); padding: 8px 10px 4px; font-weight: 700; }
+.search-pop button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
+.search-pop button:hover { background: var(--blue-soft); }
+.usermenu { position: relative; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; background: #dbe5ff; color: var(--navy); display: grid; place-items: center; font-weight: 700; font-size: 12.5px; border: 0; cursor: pointer; flex: none; }
+.menu { position: absolute; right: 0; top: calc(100% + 8px); background: #fff; color: var(--text); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); min-width: 240px; padding: 8px; animation: fade .12s; }
+.menu .who { padding: 8px 10px 10px; border-bottom: 1px solid var(--line-2); margin-bottom: 6px; }
+.menu button { width: 100%; text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
+.menu button:hover { background: var(--blue-soft); }
+.topbar .brand { color: #fff; }
+.topbar :focus-visible { outline: 2px solid #99c4ff; outline-offset: 2px; }
+@media (max-width: 1100px) {
+  .topbar-in { flex-wrap: wrap; height: auto; gap: 8px; padding: 10px 16px; }
+  .nav { order: 3; width: 100%; overflow-x: auto; }
+}

@@ -1,0 +1,20 @@
+.grant-dashboard{display:grid;gap:12px;padding:12px}
+.dashboard-filters,.chart-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.metric-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));gap:10px}
+.metric-strip>div,.chart-panel{background:#fff;border:1px solid #dce3ee;border-radius:8px;padding:14px}
+.metric-strip>div{border-top:3px solid;display:grid;gap:4px}
+.metric-strip strong{font-size:25px;color:#142f5b;line-height:1.2;font-variant-numeric:tabular-nums}
+.metric-strip span,.donut small{font-size:12px;color:#52657f}
+.chart-panel h3{font-size:14px;margin:0 0 12px;padding-bottom:8px;border-bottom:1px solid #e0e6ef}
+.chart-layout{display:flex;align-items:center;gap:18px;min-height:118px}
+.donut{display:grid;place-items:center;flex:none;width:106px;aspect-ratio:1;border-radius:50%}
+.donut>div{border-radius:50%;background:white;width:74%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;flex-direction:column}
+.donut strong{font-size:24px}.chart-layout ul{list-style:none;margin:0;padding:0;flex:1}
+.chart-layout li{display:flex;align-items:baseline;gap:6px;font-size:12px;margin:6px 0}.chart-layout li i{width:8px;height:8px;border-radius:2px;flex:none}.chart-layout li b{margin-left:auto}
+.chart-layout li span{overflow-wrap:anywhere}
+.search-select{position:relative;min-width:0}.search-select summary{list-style:revert;cursor:pointer;background:#fff;padding:9px;border:1px solid #cad6e6;border-radius:6px;min-height:38px}
+.search-options{position:absolute;z-index:12;left:0;right:0;background:white;border:1px solid #cad6e6;border-radius:6px;padding:7px;box-shadow:0 6px 20px #172e4a26}
+.search-options>div{max-height:205px;overflow:auto}.search-options button{display:block;width:100%;border:0;background:white;text-align:left;padding:8px;color:#173458;cursor:pointer}.search-options button:hover,.search-options button:focus-visible{background:#eaf1ff}
+.statement-row{display:grid;grid-template-columns:minmax(90px,1fr) minmax(130px,3fr) auto;align-items:end;gap:10px}
+.dialog-close{display:grid;place-items:center;align-self:flex-start;flex:none;width:36px;height:36px;color:white;background:transparent;border:1px solid #a9bce4;border-radius:6px;cursor:pointer}.dialog-close:hover,.dialog-close:focus-visible{background:#36548c}
+@media(max-width:720px){.chart-pair,.dashboard-filters,.statement-row{grid-template-columns:1fr}.chart-layout{flex-wrap:wrap}}
