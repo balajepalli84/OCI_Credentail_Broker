@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { Countdown, Expander, Loading, PageHead, Perms, RiskPill, StatusPill, ago, useApp, useLive } from "../ui";
+import { Countdown, Expander, Loading, PageHead, Perms, RegionList, RiskPill, StatusPill, ago, useApp, useLive } from "../ui";
 
 import GrantDashboard from "../components/GrantDashboard";
 import { useExpiryClock } from "../ui";
@@ -40,7 +40,7 @@ function RequesterOverview() {
             <tbody>
               {active.map((r) => (
                 <tr key={r.id} className="click" onClick={() => nav(`/requests/${r.id}`)}>
-                  <td><Perms list={r.permissions} /><div className="small faint">{r.compartment_path}</div></td>
+                  <td data-label="Access"><Perms list={r.permissions} /><div className="small faint">{r.compartment_path}</div><div className="small muted"><RegionList regions={r.regions} /></div></td>
                   <td><div className="xs faint">Ends in</div><Countdown until={r.grant.expires_at} /></td>
                   <td style={{ textAlign: "right" }}>
                     <button className="btn primary sm" onClick={(e) => { e.stopPropagation(); openCredentials(r); }}>Get credentials</button>
@@ -71,10 +71,10 @@ function RequesterOverview() {
             <tbody>
               {mine.data.slice(0, 6).map((r) => (
                 <tr key={r.id} className="click" onClick={() => nav(`/requests/${r.id}`)}>
-                  <td className="mono">{r.id}</td>
-                  <td><Perms list={r.permissions} max={3} /><div className="small faint">{r.compartment_path}</div></td>
-                  <td><RiskPill r={r.risk} /></td><td><StatusPill s={r.status} /></td>
-                  <td className="small muted">{ago(r.created_at)}</td>
+                  <td data-label="Request" className="mono"><Link onClick={e => e.stopPropagation()} to={`/requests/${r.id}`}>{r.id}</Link></td>
+                  <td data-label="Access"><Perms list={r.permissions} max={3} /><div className="small faint">{r.compartment_path}</div><div className="small muted"><RegionList regions={r.regions} /></div></td>
+                  <td data-label="Risk"><RiskPill r={r.risk} /></td><td data-label="Status"><StatusPill s={r.status} /></td>
+                  <td data-label="Submitted" className="small muted">{ago(r.created_at)}</td>
                 </tr>
               ))}
             </tbody>

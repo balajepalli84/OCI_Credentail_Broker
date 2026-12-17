@@ -92,6 +92,7 @@ export default function Detail({ from }) {
             <dl className="kv">
               {r.extension_of && <><dt>Extension of</dt><dd><Link to={`/requests/${r.extension_of}`}>{r.extension_of}</Link></dd></>}
               <dt>Requester</dt><dd>{r.requester_name} &lt;{r.requester_email}&gt;</dd>
+              <dt>Regions</dt><dd>{r.regions?.length ? r.regions.join(", ") : "Legacy request without regional restrictions"}</dd>
               <dt>Compartment</dt><dd>{r.compartment_path}<div className="xs faint mono">{r.compartment_id}</div></dd>
               <dt>Permissions</dt><dd><Perms list={r.permissions} /></dd>
               <dt>Duration</dt><dd>{r.duration_hours} hours</dd>

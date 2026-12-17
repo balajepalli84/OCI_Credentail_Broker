@@ -6,6 +6,7 @@ enforced the same way for the UI, the API and the background scheduler.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -92,8 +93,17 @@ class Workflow:
             raise NotFound(rid)
         return got
 
+    @staticmethod
+    def _owns(p: Principal, req: AccessRequest) -> bool:
+        return req.requester_sub == p.sub and req.requester_email.lower() == p.email.lower()
+
+    @staticmethod
+    def _involved(p: Principal, req: AccessRequest) -> bool:
+        return (req.requester_sub == p.sub or req.requester_email.lower() == p.email.lower()
+                or any(a.subject == p.sub or a.by.lower() == p.email.lower() for a in req.approvals))
+
     def can_view(self, p: Principal, req: AccessRequest) -> bool:
-        return p.is_approver or p.is_admin or req.requester_email.lower() == p.email.lower()
+        return p.is_approver or p.is_admin or self._owns(p, req)
 
     def get(self, p: Principal, rid: str) -> AccessRequest:
         req, _ = self._load(rid)
@@ -109,12 +119,40 @@ class Workflow:
             raise Invalid("tenancy-wide requests are disabled; choose a compartment")
         return comp
 
-    def _policy_plan(self, p: Principal, body: NewRequest, *, submitted=False) -> dict:
+    def subscribed_regions(self):
+        try:
+            if hasattr(self.compartments.source, "subscribed_regions"):
+                regions = self.compartments.source.subscribed_regions()
+            else:
+                doc, _ = self.compartments.meta.get("region-subscriptions")
+                if doc["tenancy"] != self.s.tenancy_ocid:
+                    raise ValueError("Subscription tenancy mismatch")
+                regions = doc["regions"]
+            if (not isinstance(regions, dict) or len(set(regions.values())) != len(regions)
+                    or any(not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)+-[0-9]+", name)
+                           or not re.fullmatch(r"[A-Z0-9]{3}", key) for name, key in regions.items())):
+                raise ValueError("Invalid region catalog")
+        except Exception as exc:
+            raise Invalid("Could not load subscribed regions. Retry or contact your administrator.") from exc
+        if not regions:
+            raise Invalid("No subscribed regions are ready.")
+        return regions
+
+    def _region_keys(self, names):
+        if not names:
+            raise Invalid("Submit a new request with at least one region.")
+        regions = self.subscribed_regions()
+        if any(name not in regions for name in names):
+            raise Invalid("Choose only currently subscribed regions.")
+        return [regions[name] for name in names]
+
+    def _policy_plan(self, p: Principal, body: NewRequest, *, submitted=False, previous=None) -> dict:
         if body.duration_hours > self.rt().max_duration_hours:
             raise Invalid(f"maximum duration is {self.rt().max_duration_hours}h")
         items = self.catalog.validate(body.permissions, self.rt().max_permissions_per_request)
         comp = self._compartment(body.compartment_id)
-        inputs = {"subject": p.sub, "email": p.email.lower(), "scope": comp["id"],
+        keys = self._region_keys(body.regions)
+        inputs = {"regions": body.regions, "subject": p.sub, "email": p.email.lower(), "scope": comp["id"],
                   "hours": body.duration_hours}
         if len(items) == 1:
             inputs["item"] = items[0].model_dump(mode="json")
@@ -128,16 +166,18 @@ class Workflow:
             expires = datetime.fromisoformat(draft["expires"])
         else:
             rid = new_request_id()
-            expires = (utcnow() + timedelta(hours=body.duration_hours)).replace(second=0)
+            expires = (utcnow() + timedelta(hours=body.duration_hours)).replace(second=0, microsecond=0)
+        if previous:
+            expires = previous.grant.expires_at + timedelta(hours=body.duration_hours)
         if expires <= utcnow():
             raise Invalid("The previewed access window has ended. Refresh the preview.")
         statements = build_statements(request_id=rid, email=p.email, items=items, compartment_id=comp["id"],
-                                      tenancy_id=self._tenancy_id(),
+                                      tenancy_id=self._tenancy_id(), region_keys=keys,
                                       principal_type=self.s.rpst_principal_type,
-                                      principal_domain_id=self.s.rpst_domain_ocid)
+                                      principal_domain_id=self.s.rpst_domain_ocid, expires_at=expires)
         if submitted and body.preview_token and draft["statements"] != statements:
             raise Invalid("The policy configuration changed. Refresh the preview.")
-        return {"rid": rid, "expires": expires.isoformat(), "statements": statements, "policy_inputs": inputs}
+        return {"region_keys": keys, "rid": rid, "expires": expires.isoformat(), "statements": statements, "policy_inputs": inputs}
 
     def preview(self, p: Principal, body: NewRequest) -> dict:
         plan = self._policy_plan(p, body)
@@ -154,11 +194,13 @@ class Workflow:
     # ── create ────────────────────────────────────────────────────────────
     def extend(self, ctx, rid, extension):
         old, _ = self._load(rid)
-        if old.requester_sub != ctx.actor.sub or old.requester_email.lower() != ctx.who.lower():
+        if not self._owns(ctx.actor, old):
             raise NotFound(rid)
         if old.status != Status.active or not old.grant or old.grant.expires_at <= utcnow():
             raise Invalid("Only an unexpired active grant can be extended. Submit a new access request.")
-        body = NewRequest(compartment_id=old.compartment_id, permissions=old.permissions,
+        if not old.regions:
+            raise Invalid("Submit a new request with regions to replace this legacy grant.")
+        body = NewRequest(regions=old.regions, compartment_id=old.compartment_id, permissions=old.permissions,
                           duration_hours=extension.additional_hours, justification=extension.justification,
                           ticket=old.ticket)
         return self.create(ctx, body, previous=old)
@@ -178,11 +220,10 @@ class Workflow:
 
         risk, reasons = self.catalog.assess(items, tenancy_scope=comp["is_tenancy"], duration_hours=body.duration_hours)
         now = utcnow()
-        plan = self._policy_plan(p, body, submitted=True)
+        plan = self._policy_plan(p, body, submitted=True, previous=previous)
         rid = plan["rid"]
         deadline = datetime.fromisoformat(plan["expires"])
         if previous:
-            deadline = previous.grant.expires_at + timedelta(hours=body.duration_hours)
             if deadline > now + timedelta(hours=rt.max_duration_hours):
                 raise Invalid(f"The extended end time exceeds the {rt.max_duration_hours}-hour maximum "
                               "from now. Choose fewer additional hours or request the extension later.")
@@ -190,7 +231,7 @@ class Workflow:
             extension_of=previous.id if previous else None, previous_expiry=previous.grant.expires_at if previous else None,
             id=rid, requester_sub=p.sub, requester_email=p.email.lower(), requester_name=p.name,
             requester_ocid=p.user_ocid, compartment_id=comp["id"], compartment_name=comp["name"],
-            compartment_path=comp["path"], permissions=items, duration_hours=body.duration_hours,
+            region_keys=plan["region_keys"], regions=body.regions, compartment_path=comp["path"], permissions=items, duration_hours=body.duration_hours,
             justification=body.justification, ticket=body.ticket, risk=risk, risk_reasons=reasons,
             required_approvals=2 if risk_at_least(risk, rt.dual_approval_min_risk) else 1,
             created_at=now, updated_at=now, approval_deadline=min(deadline, now + timedelta(hours=rt.approval_timeout_hours)),
@@ -206,7 +247,7 @@ class Workflow:
         except ConflictError as exc:
             raise Invalid("This policy preview has already been submitted.") from exc
         self._audit(ctx, "request.created", req, risk=risk.value,
-                    permissions=[f"{i.verb.value} {i.resource}" for i in items],
+                    regions=body.regions, permissions=[f"{i.verb.value} {i.resource}" for i in items],
                     compartment=comp["path"], duration_hours=body.duration_hours)
         self._safe_notify(self.notifier.to_approvers, *msg_new_request(self.s, req))
         return req
@@ -218,20 +259,26 @@ class Workflow:
         if not (p.is_approver or p.is_admin):
             raise Forbidden("Approver access is required.")
         req, etag = self._load(rid)
-        if req.requester_email.lower() == p.email.lower():
+        if req.requester_sub == p.sub or req.requester_email.lower() == p.email.lower():
             self._audit(ctx, "decision.blocked_self_approval", req)
             raise Forbidden("separation of duties: you cannot decide on your own request")
         if req.status != Status.pending:
             raise Invalid(f"request is {req.status.value}")
         if utcnow() >= req.approval_deadline:
             raise Invalid("request expired before a decision was made")
-        if any(a.by.lower() == p.email.lower() for a in req.approvals):
+        if self._involved(p, req):
             raise Invalid("you already approved this request")
 
+        if not self.s.is_dev and (any(not a.subject for a in req.approvals)
+                                  or (req.risk.value == "critical" and req.required_approvals < 2)):
+            raise Invalid("Legacy approval data requires a new request.")
         if not self.eligible_role(p, req):
             raise Forbidden("You cannot decide at this approval stage.")
+        self._compartment(req.compartment_id)
         direct = req.required_approvals > 1 and not req.approvals
         override = d.decision == "override"
+        if override and not self.s.is_dev:
+            raise Forbidden("Production grants require all configured approvals.")
         if override and not p.is_admin:
             raise Forbidden("Only an admin can override manager approval.")
         if override and not direct:
@@ -250,10 +297,13 @@ class Workflow:
             self._safe_notify(self.notifier.to_user, req.requester_email, *msg_update(self.s, req), req.requester_ocid or req.requester_sub)
             return req
 
+        region_keys = self._region_keys(req.regions)
+        if req.region_keys != region_keys:
+            raise Invalid("Regional policy changed. Submit a new request.")
         if d.duration_hours and d.duration_hours < req.duration_hours:
             self._audit(ctx, "request.duration_reduced", req, old=req.duration_hours, new=d.duration_hours)
             req.duration_hours = d.duration_hours
-        req.approvals.append(Approval(by=p.email, name=p.name, at=utcnow(), comment=d.comment))
+        req.approvals.append(Approval(subject=p.sub, by=p.email, name=p.name, at=utcnow(), comment=d.comment))
         req.admin_override = override
         if not override and len(req.approvals) < req.required_approvals:
             req.transition(Status.pending, p.email, f"Approval {len(req.approvals)} of {req.required_approvals}")
@@ -273,6 +323,8 @@ class Workflow:
                 req.policy_expires_at = req.previous_expiry + timedelta(hours=req.duration_hours)
                 if req.policy_expires_at <= utcnow():
                     raise Invalid("The requested extension has already ended. Submit a new access request.")
+            if req.policy_expires_at and req.policy_expires_at <= utcnow():
+                raise Invalid("The requested access window has ended.")
             limits = self.settings_svc.get(fresh=True)
             self.quotas.reserve(req, limits.max_active_policies, settings=limits)
         except QuotaExceeded as exc:
@@ -281,7 +333,7 @@ class Workflow:
         req.transition(Status.active, p.email, "Admin override of manager approval" if override else "Approved – provisioning grant")
         etag = self._save(req, etag, prev)
         self._audit(ctx, "request.approved", req, comment=d.comment, approvers=[a.by for a in req.approvals], admin_override=override)
-        return self._provision(ctx, req, etag)
+        return self._provision(ctx, req, etag, region_keys)
 
     def _save(self, req: AccessRequest, etag: str, prev: Status) -> str:
         try:
@@ -289,17 +341,17 @@ class Workflow:
         except ConflictError as e:
             raise Invalid("the request was changed by someone else; reload and try again") from e
 
-    def _provision(self, ctx: Ctx, req: AccessRequest, etag: str) -> AccessRequest:
+    def _provision(self, ctx: Ctx, req: AccessRequest, etag: str, region_keys: list[str]) -> AccessRequest:
         start = utcnow()
         expires = start + timedelta(hours=req.duration_hours)
         if req.policy_expires_at:
             expires = min(expires, req.policy_expires_at)
-        stmts = req.preview_statements if req.policy_expires_at else build_statements(
-            request_id=req.id, email=req.requester_email, items=req.permissions, compartment_id=req.compartment_id,
-            tenancy_id=self._tenancy_id(), principal_type=self.s.rpst_principal_type,
-            principal_domain_id=self.s.rpst_domain_ocid)
         if req.extension_of:
             expires = req.policy_expires_at
+        stmts = build_statements(
+            region_keys=region_keys, request_id=req.id, email=req.requester_email, items=req.permissions, compartment_id=req.compartment_id,
+            tenancy_id=self._tenancy_id(), principal_type=self.s.rpst_principal_type,
+            principal_domain_id=self.s.rpst_domain_ocid, expires_at=expires)
         name = policy_name(req.id)
         policy_id = secret_id = None
         try:
@@ -345,7 +397,7 @@ class Workflow:
     # ── requester actions ─────────────────────────────────────────────────
     def cancel(self, ctx: Ctx, rid: str) -> AccessRequest:
         req, etag = self._load(rid)
-        if req.requester_email.lower() != ctx.actor.email.lower():
+        if not self._owns(ctx.actor, req):
             raise NotFound(rid)
         if req.status != Status.pending:
             raise Invalid(f"request is {req.status.value}")
@@ -359,7 +411,7 @@ class Workflow:
     def retrieve(self, ctx: Ctx, rid: str) -> dict:
         req, etag = self._load(rid)
         p = ctx.actor
-        if req.requester_email.lower() != p.email.lower():
+        if not self._owns(p, req):
             # only the requester may ever see the credential – not approvers, not admins
             if self.can_view(p, req):
                 self._audit(ctx, "credentials.denied_not_owner", req)
@@ -367,6 +419,7 @@ class Workflow:
             raise NotFound(rid)
         if req.status != Status.active or not req.grant:
             raise Invalid(f"request is {req.status.value}")
+        self._compartment(req.compartment_id)
         if utcnow() >= req.grant.expires_at:
             raise Invalid("access window has ended")
         if req.grant.retrievals >= self.rt().credential_retrieval_limit:
@@ -388,7 +441,7 @@ class Workflow:
     def revoke(self, ctx: Ctx, rid: str, reason: str) -> AccessRequest:
         req, etag = self._load(rid)
         p = ctx.actor
-        owner = req.requester_email.lower() == p.email.lower()
+        owner = self._owns(p, req)
         if not (owner or p.is_approver or p.is_admin):
             raise NotFound(rid)
         if req.status != Status.active or not req.grant:
@@ -513,14 +566,16 @@ class Workflow:
 
     # ── listings ──────────────────────────────────────────────────────────
     def mine(self, p: Principal) -> list[AccessRequest]:
-        return self.repo.by_user(p.email)
+        return [r for r in self.repo.by_user(p.email) if self._owns(p, r)]
 
     def eligible_role(self, p, req, scopes=None):
         scope = (self.compartments.scopes() if scopes is None else scopes).get(req.compartment_id)
-        if not scope or scope["blocked"]:
+        if not scope or scope["blocked"] or not scope["requestable"]:
             return False
         manager = p.is_approver and p.email.lower() in scope["effective_managers"]
         if req.required_approvals > 1:
+            if not self.s.is_dev:
+                return p.is_admin if req.approvals else manager
             return p.is_admin or (manager and not req.approvals)
         return manager or (p.is_admin and (p.is_approver or req.extension_of))
 
@@ -528,15 +583,14 @@ class Workflow:
         if not (p.is_admin or p.is_approver):
             raise Forbidden("Approver access is required.")
         return [r for r in self.repo.all_requests()
-                if any(a.by.lower() == p.email.lower() for a in r.approvals)]
+                if any(a.subject == p.sub and a.by.lower() == p.email.lower() for a in r.approvals)]
 
     def pending_for(self, p: Principal) -> list[AccessRequest]:
         if not (p.is_approver or p.is_admin):
             raise Forbidden("Approver access is required.")
         scopes = self.compartments.scopes()
         return [r for r in self.repo.by_status(Status.pending) if self.eligible_role(p, r, scopes)
-                and r.requester_email.lower() != p.email.lower() and r.approval_deadline > utcnow()
-                and all(a.by.lower() != p.email.lower() for a in r.approvals)]
+                and not self._involved(p, r) and r.approval_deadline > utcnow()]
 
     def all_recent(self, p: Principal) -> list[AccessRequest]:
         if not (p.is_approver or p.is_admin):

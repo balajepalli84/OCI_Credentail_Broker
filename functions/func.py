@@ -14,7 +14,7 @@ import json
 import logging
 import os
 
-os.environ.setdefault("CB_RUNTIME", "function")
+os.environ["CB_RUNTIME"] = "function"
 os.environ.setdefault("CB_OCI_AUTH", "resource_principal")
 
 from fdk import response  # noqa: E402

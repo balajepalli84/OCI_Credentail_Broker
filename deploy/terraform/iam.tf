@@ -7,6 +7,7 @@ locals {
     for id in [oci_functions_function.api.id, oci_functions_function.sweeper.id] :
     "request.principal.type = 'fnfunc', request.principal.id = '${id}'"
   ]
+  gateway_principal   = "request.principal.type = 'ApiGateway', request.principal.id = '${oci_apigateway_gateway.broker.id}', target.function.id = '${oci_functions_function.api.id}'"
   scheduler_principal = "request.principal.type = 'resourceschedule', request.principal.id = '${oci_resource_scheduler_schedule.sweeper.id}', target.function.id = '${oci_functions_function.sweeper.id}'"
   comp                = "compartment id ${var.compartment_ocid}"
 }
@@ -17,13 +18,15 @@ resource "oci_identity_policy" "broker_grants" {
   compartment_id = local.policy_comp
   name           = "${local.prefix}-grants"
   description    = "OCI Credential Broker: compartment discovery and time-bound grant policies"
-  statements = flatten([for fn_principal in local.fn_principals : concat([
+  statements = concat([
+    "Allow any-user to {POLICY_CREATE} in ${local.policy_scope} where all {${local.fn_principals[0]}}",
+    ], flatten([for fn_principal in local.fn_principals : concat([
     "Allow any-user to inspect compartments in ${local.policy_scope} where all {${fn_principal}}",
     "Allow any-user to read policies in ${local.policy_scope} where all {${fn_principal}}",
-    "Allow any-user to {POLICY_CREATE, POLICY_DELETE} in ${local.policy_scope} where all {${fn_principal}}",
+    "Allow any-user to {POLICY_DELETE} in ${local.policy_scope} where all {${fn_principal}}",
     ], local.policy_comp == var.tenancy_ocid ? [
     "Allow any-user to inspect tenancies in tenancy where all {${fn_principal}}",
-  ] : [])])
+  ] : [])]))
   freeform_tags = local.tags
 }
 
@@ -35,7 +38,8 @@ resource "oci_identity_policy" "broker_data" {
   description    = "OCI Credential Broker: NoSQL state, WORM bucket, vault, notifications"
   statements = concat([
     # API Gateway may invoke the API function (and nothing else).
-    "Allow any-user to use functions-family in ${local.comp} where all {request.principal.type = 'ApiGateway', request.resource.compartment.id = '${var.compartment_ocid}'}",
+    "Allow any-user to read fn-function in ${local.comp} where all {${local.gateway_principal}}",
+    "Allow any-user to use fn-invocation in ${local.comp} where all {${local.gateway_principal}}",
     # Resource Scheduler may invoke the sweeper.
     "Allow any-user to read fn-function in ${local.comp} where all {${local.scheduler_principal}}",
     "Allow any-user to use fn-invocation in ${local.comp} where all {${local.scheduler_principal}}",

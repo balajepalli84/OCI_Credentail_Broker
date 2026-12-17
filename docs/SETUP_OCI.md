@@ -1,7 +1,14 @@
 # Deploying to OCI
 
 Terraform creates the broker in `deploy/terraform`. Use Terraform 1.7+, an OCI profile with the
-needed tenancy and identity domain permissions, Node 18+, Python 3.12, and `uv`.
+needed tenancy and identity domain permissions, Node 24, Python 3.12, and `uv`.
+
+Before deploying, review the [production release checks](SECURITY_REVIEW.md).
+Use separate workload compartments. OCI mode excludes the broker's NoSQL and
+secret compartments, their ancestors and the tenancy root from grants.
+Configure a stable OIDC subject, a boolean `email_verified` claim, MFA and
+group membership. Supply Vault secret OCIDs for session, OIDC, token exchange
+and any configured SMTP credentials.
 The separate `deploy/compartment` configuration can create a broker child compartment.
 
 ## 1. Build the code archive
@@ -70,6 +77,14 @@ public keys without a session.
   if unavailable, invoke `cb-sweeper` from an alarm/health check or a small cron job with `fn invoke`.
 
 ## Configuration reference
+
+### Regional access
+
+After deployment and whenever subscriptions change, run `deploy/sync-regions.ps1 -Profile <oci-profile> -TenancyId <tenancy-ocid> -BrokerCompartment <broker-compartment-ocid> -Region us-phoenix-1` in PowerShell 7 from the project root. The operator reads subscriptions and writes the validated snapshot to the broker's cb_meta table. This keeps the function's IAM permissions within the existing broker compartment. Missing or invalid catalogs block new requests. The portal offers all READY subscriptions. The request must include a nonempty `regions` array of OCI region names. Select all freezes that list at submission. Each permission produces one statement. The mandatory region condition uses equality for one key and an explicit `request.region in (…)` list for multiple keys. The broker checks the latest synchronized subscriptions before approval and preserves the regions on extensions.
+
+The CLI defaults to the tenancy home region when selected, or the first selected region otherwise. For example, use `oci os ns get --profile <broker-profile> --auth security_token --region us-ashburn-1` for an Ashburn grant. The region condition restricts the endpoint processing a request. It does not guarantee data residency for global services.
+
+Pre-existing active policies retain their original scope and expiry. Submit a new request to replace a legacy grant or pending request without a region list. For large selections, check the preview statement count and existing quota usage before submission.
 
 All settings are `CB_*` environment variables (see `backend/app/config.py` and
 `backend/.env.example`). Guardrails set by Terraform are only defaults: admins change them live in

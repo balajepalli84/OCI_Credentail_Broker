@@ -74,7 +74,7 @@ export function Expander({ title, sub, right, open: initial = true, children, fl
   return (
     <section className={`exp ${flat ? "flat" : ""}`}>
       <div className="exp-head" onClick={toggle} role="button" aria-expanded={open} tabIndex={0}
-           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }}>
+           onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(); } }}>
         <span className="exp-toggle" aria-hidden="true">{open ? "−" : "+"}</span>
         <span className="exp-title">{title}</span>
         {sub && <span className="exp-sub">{sub}</span>}
@@ -137,26 +137,38 @@ export function CopyIcon({ text, label }) {
   </button>;
 }
 
+export function RegionList({ regions }) {
+  if (!regions?.length) return "Legacy grant scope";
+  if (regions.length <= 3) return regions.join(", ");
+  return <details className="region-list" onClick={event => event.stopPropagation()}>
+    <summary>{regions.length} regions</summary>
+    {regions.join(", ")}
+  </details>;
+}
+
 export function CopyBox({ text, label }) {
   return <div className="copybox"><CopyIcon text={text} label={label} /><pre className="code">{text}</pre></div>;
 }
 
 export function Modal({ title, sub, onClose, children }) {
+  const dialog = useRef(null);
   useEffect(() => {
-    const esc = (e) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", esc);
-    return () => document.removeEventListener("keydown", esc);
-  }, [onClose]);
+    const node = dialog.current;
+    node.showModal();
+    return () => node.close();
+  }, []);
   return (
-    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : "Dialog"}>
+    <dialog ref={dialog} className="modal-bg" aria-label={typeof title === "string" ? title : "Dialog"}
+      onCancel={e => { e.preventDefault(); onClose(); }}
+      onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="modal">
         <div className="modal-head">
           <div><h2>{title}</h2>{sub && <div className="small muted">{sub}</div>}</div>
           <button type="button" className="dialog-close" onClick={onClose} aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" fill="none" stroke="currentColor" strokeWidth="2" /></svg></button>
         </div>
         <div className="modal-body">{children}</div>
       </div>
-    </div>
+    </dialog>
   );
 }
 

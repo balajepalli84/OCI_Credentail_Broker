@@ -9,6 +9,7 @@ manifests or environment files in production.
 from __future__ import annotations
 
 from functools import lru_cache
+from urllib.parse import urlsplit
 from typing import Literal
 
 from pydantic import Field, SecretStr, model_validator
@@ -16,9 +17,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="CB_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="CB_", env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     # ── General ────────────────────────────────────────────────────────────
+    runtime: str = ""
     mode: Literal["dev", "oci"] = "dev"
     app_name: str = "OCI Credential Broker"
     public_url: str = "http://localhost:8080"
@@ -104,11 +106,13 @@ class Settings(BaseSettings):
             self.secrets_compartment_ocid = self.policy_compartment_ocid
         if self.max_duration_hours > 12:
             raise ValueError("max_duration_hours cannot exceed 12 (RPST lifetime)")
+        if self.runtime == "function" and (self.is_dev or self.oci_auth != "resource_principal"):
+            raise ValueError("Functions require OCI mode and resource principal authentication")
         if self.mode == "oci":
             missing = [
                 name
                 for name in (
-                    "idcs_url", "oidc_client_id", "region", "tenancy_ocid", "os_namespace", "nosql_compartment_ocid",
+                    "rpst_domain_ocid", "idcs_url", "oidc_client_id", "region", "tenancy_ocid", "os_namespace", "nosql_compartment_ocid",
                     "approver_topic_ocid", "vault_ocid", "vault_key_ocid", "jwt_kms_key_ocid",
                     "kms_management_endpoint", "kms_crypto_endpoint", "exchange_client_id",
                 )
@@ -116,11 +120,25 @@ class Settings(BaseSettings):
             ]
             if missing:
                 raise ValueError(f"CB_MODE=oci requires: {', '.join('CB_' + m.upper() for m in missing)}")
-            if not self.public_url.startswith("https://"):
-                raise ValueError("CB_PUBLIC_URL must be https in oci mode")
-            if self.session_key is None:
-                raise ValueError("CB_SESSION_KEY is required in oci mode")
+            for field in ("public_url", "idcs_url", "kms_management_endpoint", "kms_crypto_endpoint"):
+                url = urlsplit(getattr(self, field))
+                if (url.scheme != "https" or not url.hostname or url.username is not None
+                        or url.query or url.fragment):
+                    raise ValueError(f"CB_{field.upper()} must be an HTTPS endpoint")
+            for field in ("session_key", "oidc_client_secret", "exchange_client_secret", "smtp_password"):
+                secret = getattr(self, field)
+                value = secret.get_secret_value() if secret else ""
+                if field == "smtp_password" and not self.smtp_host and not value:
+                    continue
+                if not value.startswith("ocid1.vaultsecret."):
+                    raise ValueError(f"CB_{field.upper()} must reference a Vault secret")
+            if self.dual_approval_min_risk == "never":
+                raise ValueError("Critical grants require dual approval")
         return self
+
+    @property
+    def tenancy_home(self) -> str:
+        return self.home_region or ("us-ashburn-1" if self.is_dev else self.region)
 
     @property
     def is_dev(self) -> bool:

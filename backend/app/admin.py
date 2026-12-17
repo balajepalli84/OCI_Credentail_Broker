@@ -61,10 +61,14 @@ class SettingsService:
             saved["max_statements_per_compartment"] = min(100, saved["max_statements_per_compartment"])
         value = self.defaults().model_copy(update=saved)
         value = RuntimeSettings.model_validate(value.model_dump())
+        if not self.s.is_dev and value.dual_approval_min_risk == "never":
+            value.dual_approval_min_risk = "critical"
         self._cache = (time.time(), value)
         return value
 
     def update(self, new: RuntimeSettings, by: str) -> dict:
+        if not self.s.is_dev and new.dual_approval_min_risk == "never":
+            raise ValueError("Critical grants require dual approval")
         old = self.get().model_dump()
         if new.default_duration_hours > new.max_duration_hours:
             raise ValueError("default duration cannot exceed the maximum")
@@ -80,7 +84,9 @@ class CompartmentService:
     SYNC_KEY = "compartments-sync"
     STALE_S = 3600
 
-    def __init__(self, source: CompartmentDirectory, table: DocTable, meta: DocTable):
+    def __init__(self, source: CompartmentDirectory, table: DocTable, meta: DocTable,
+                 protected: frozenset[str] = frozenset()):
+        self.protected = protected
         self.source = source
         self.t = table
         self.meta = meta
@@ -164,7 +170,8 @@ class CompartmentService:
                 managers.update(rules.get(ancestor, {}).get("managers", []))
             direct = rules.get(cid, {})
             # A grant at an ancestor would also grant access inside a restricted subtree.
-            if direct.get("restricted"):
+            # Parent policies cover descendants. Separate workload children remain eligible.
+            if direct.get("restricted") or cid in self.protected:
                 blocked.update(chain)
             scopes[cid] = {**c, "managers": direct.get("managers", []), "restricted": direct.get("restricted", False),
                            "effective_managers": sorted(managers),

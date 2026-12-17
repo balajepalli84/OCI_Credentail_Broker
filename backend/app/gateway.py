@@ -7,6 +7,7 @@ FastAPI app in-process and return status, headers and body to the gateway.
 """
 from __future__ import annotations
 
+import asyncio
 from urllib.parse import urlsplit
 
 
@@ -41,12 +42,14 @@ async def call_asgi(app, method: str, url: str, headers: dict, body: bytes, base
         "client": (client_ip_from(headers or {}), 0), "server": ("apigateway", 443),
     }
     sent = False
+    response_done = asyncio.Event()
 
     async def receive():
         nonlocal sent
         if not sent:
             sent = True
             return {"type": "http.request", "body": body or b"", "more_body": False}
+        await response_done.wait()
         return {"type": "http.disconnect"}
 
     status, out_headers, chunks = 500, {}, []
@@ -63,6 +66,8 @@ async def call_asgi(app, method: str, url: str, headers: dict, body: bytes, base
                     out_headers[key] = val
         elif message["type"] == "http.response.body":
             chunks.append(message.get("body", b""))
+            if not message.get("more_body", False):
+                response_done.set()
 
     await app(scope, receive, send)
     return status, out_headers, b"".join(chunks)

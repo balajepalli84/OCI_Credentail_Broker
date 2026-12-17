@@ -1,13 +1,18 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import { Expander, Loading, PageHead, PolicyBlock, RiskPill, useApp, useLive } from "../ui";
+import { RegionList, Expander, Loading, PageHead, PolicyBlock, RiskPill, useApp, useLive } from "../ui";
 
 import ScopePicker from "../components/ScopePicker";
 import PermissionPicker from "../components/PermissionPicker";
 
 export default function NewRequest() {
   const { me, limits, toast, refreshStats } = useApp();
+  const subscriptions = useLive("api/regions", { interval: 0 });
+  const [regions, setRegions] = useState([]);
+  const [filter, setFilter] = useState("");
+  const choices = subscriptions.data?.regions || [];
+  const defaultRegion = regions.includes(subscriptions.data?.home) ? subscriptions.data.home : regions[0];
   const catalog = useLive("api/catalog", { interval: 0 });
   const compartments = useLive("api/compartments", { interval: 0 });
   const [params] = useSearchParams();
@@ -51,8 +56,8 @@ export default function NewRequest() {
   const scopes = compartments.data || [];
   const scope = scopes.find(({ id }) => id === compartmentId)
     || (!compartmentId && scopes.length === 1 && !scopes[0].is_tenancy ? scopes[0] : null);
-  const access = { compartment_id: scope?.id, permissions, duration_hours: duration };
-  const previewInput = scope && permissions.length && permissions.every(p=>p.resource) ? JSON.stringify(access) : "";
+  const access = { regions, compartment_id: scope?.id, permissions, duration_hours: duration };
+  const previewInput = regions.length && scope && permissions.length && permissions.every(p=>p.resource) ? JSON.stringify(access) : "";
   const preview = review?.key === previewInput ? review.data : null;
   const previewError = review?.key === previewInput ? review.error : null;
 
@@ -82,6 +87,7 @@ export default function NewRequest() {
 
   const missingCharacters = Math.max(0, 15 - justification.trim().length);
   const missing = [];
+  if (!regions.length) missing.push("Select at least one region.");
   if (!permissions.length || permissions.some(p=>!p.resource)) missing.push("Choose an OCI service and resource for each statement.");
   if (new Set(permissions.map(p=>p.verb + "/" + p.resource)).size < permissions.length) missing.push("Remove duplicate statements.");
   if (!scope) missing.push("Choose a compartment or tenancy root.");
@@ -107,18 +113,19 @@ export default function NewRequest() {
     }
   };
 
-  const loadError = catalog.error || compartments.error;
+  const loadError = catalog.error || compartments.error || subscriptions.error;
   if (loadError) return (
     <section className="card pad" role="alert">
-      <h2>{catalog.error ? "Permissions could not load" : "Compartments could not load"}</h2>
+      <h2>{subscriptions.error ? "Regions could not load" : catalog.error ? "Permissions could not load" : "Compartments could not load"}</h2>
       <p>{loadError.message}</p>
       <button type="button" className="btn" onClick={() => {
+        if (subscriptions.error) subscriptions.reload();
         if (catalog.error) catalog.reload();
         if (compartments.error) compartments.reload();
       }}>Try again</button>
     </section>
   );
-  if (!catalog.data || !compartments.data) return <Loading />;
+  if (!catalog.data || !compartments.data || !subscriptions.data) return <Loading />;
   const durations = [...new Set([1, 2, 4, 8, 12, maxDuration, duration])]
     .filter((hours) => hours <= maxDuration).sort((first, second) => first - second);
 
@@ -134,6 +141,23 @@ export default function NewRequest() {
           <section className="card request-section">
             <h2>Scope</h2>
             <ScopePicker items={compartments.data} selected={scope} onChange={setCompartmentId} />
+          </section>
+          <section className="card request-section">
+            <h2 id="region-heading">Regions (required)</h2>
+            <div className="row">
+              <strong className="grow" aria-live="polite">{regions.length} of {choices.length} selected</strong>
+              <button type="button" className="btn sm" onClick={() => setRegions(choices)}>Select all</button>
+              <button type="button" className="btn sm" onClick={() => setRegions([])}>Clear</button>
+            </div>
+            <input className="input" type="search" aria-label="Filter subscribed regions" placeholder="Filter subscribed regions" value={filter} onChange={e => setFilter(e.target.value)} />
+            <div className="region-options" role="group" aria-labelledby="region-heading">
+              {choices.filter(r => r.includes(filter.trim().toLowerCase())).map(r =>
+                <label key={r}><input type="checkbox" checked={regions.includes(r)}
+                  onChange={e => setRegions(e.target.checked ? [...regions, r] : regions.filter(x => x !== r))} />
+                  {r}{r === subscriptions.data.home && <span className="chip">Home</span>}</label>)}
+              {!choices.some(r => r.includes(filter.trim().toLowerCase())) && <p>No matching regions.</p>}
+            </div>
+            <p className="small muted">Select all includes every currently subscribed region, even when filtering. Future subscriptions require a new request.</p>
           </section>
           <section className="card request-section">
             <h2>Request details</h2>
@@ -160,11 +184,14 @@ export default function NewRequest() {
           <section className="card request-section request-review">
             <h2>Review request</h2>
             <dl className="kv">
-              <dt>Statements</dt><dd>{permissions.length ? permissions.map((p,i)=><div key={i}>{p.verb} {p.resource || "(choose a resource)"}</div>) : "Choose a permission"}</dd>
+              <dt>Permissions</dt><dd>{permissions.length ? permissions.map((p,i)=><div key={i}>{p.verb} {p.resource || "(choose a resource)"}</div>) : "Choose a permission"}</dd>
               <dt>Scope</dt><dd>{scope?.path || "Choose a scope"}</dd>
+              <dt>Regions</dt><dd>{regions.length ? <RegionList regions={regions} /> : "Choose at least one"}</dd>
+              <dt>CLI default</dt><dd>{defaultRegion || "Select a region"}</dd>
+              <dt>IAM statements</dt><dd>{preview?.statements.length ?? (regions.length ? permissions.length : 0)}</dd>
               <dt>Window</dt><dd>{duration} {duration === 1 ? "hour" : "hours"}</dd>
               {preview && <><dt>Access ends</dt><dd>{new Date(preview.expires_at).toLocaleString()}</dd></>}
-              {preview && <><dt>Approval</dt><dd>{preview.required_approvals === 1 ? "One approver" : "Manager then admin, or direct admin override"}</dd>
+              {preview && <><dt>Approval</dt><dd>{preview.required_approvals === 1 ? "One approver" : "Manager then admin"}</dd>
                 <dt>Risk</dt><dd><RiskPill r={preview.risk} /></dd></>}
             </dl>
             {preview?.risk_reasons?.length > 0 && <p className="small muted">{preview.risk_reasons.join(". ")}.</p>}

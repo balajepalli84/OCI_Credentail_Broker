@@ -113,7 +113,10 @@ def build(settings: Settings) -> Container:
     audit = AuditLog(worm, table(T_AUDIT, AUDIT_COLUMNS), meta)
     sessions = SessionCodec(settings, _session_key(settings, meta))
     creds = CredentialService(settings, issuer, exchanger, secrets)
-    compartments = CompartmentService(source, table(T_COMPARTMENTS, COMPARTMENT_COLUMNS), meta)
+    protected = frozenset() if settings.is_dev else frozenset({
+        settings.nosql_compartment_ocid, settings.secrets_compartment_ocid, settings.tenancy_ocid,
+    })
+    compartments = CompartmentService(source, table(T_COMPARTMENTS, COMPARTMENT_COLUMNS), meta, protected)
     settings_svc = SettingsService(settings, meta)
     wf = Workflow(settings, catalog, RequestRepository(table(T_REQUESTS, REQUEST_COLUMNS), worm), audit, notifier,
                   policies, compartments, creds, settings_svc, sessions)

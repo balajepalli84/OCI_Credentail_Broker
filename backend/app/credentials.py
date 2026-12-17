@@ -250,7 +250,7 @@ class CredentialBundle:
 
     def bash_script(self) -> str:
         p = self.profile
-        return f"""# OCI Credential Broker – {p} (valid until {self.access_expires_at:%Y-%m-%d %H:%M} UTC)
+        return f"""# OCI Credential Broker – {p} (default region {self.region}, valid until {self.access_expires_at:%Y-%m-%d %H:%M} UTC)
 umask 077
 mkdir -p ~/.oci/sessions/{p}
 cat > ~/.oci/sessions/{p}/oci_api_key.pem <<'CB_EOF'
@@ -270,7 +270,7 @@ chmod 600 ~/.oci/config ~/.oci/sessions/{p}/*
 
     def powershell_script(self) -> str:
         p = self.profile
-        return f"""# OCI Credential Broker – {p} (valid until {self.access_expires_at:%Y-%m-%d %H:%M} UTC)
+        return f"""# OCI Credential Broker – {p} (default region {self.region}, valid until {self.access_expires_at:%Y-%m-%d %H:%M} UTC)
 $dir = Join-Path $HOME '.oci\\sessions\\{p}'
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
 $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -306,7 +306,7 @@ $configText = (($kept -join "`n").TrimEnd() + "`n`n" + $block.Trim() + "`n")
             "config": self.config_block(),
             "bash": self.bash_script(),
             "powershell": self.powershell_script(),
-            "usage": f"oci os ns get --profile {self.profile} --auth security_token",
+            "usage": f"oci os ns get --profile {self.profile} --auth security_token --region {self.region}",
         }
 
 
@@ -364,8 +364,10 @@ class CredentialService:
                 raise CredentialBindingError("RPST failed requester or expiration validation")
             data["token"] = token
             self.secrets.update(g.secret_id, data)
+        home = self.s.tenancy_home
+        default_region = home if not req.regions or home in req.regions else req.regions[0]
         return CredentialBundle(
-            profile=self.profile_name(req), region=self.s.region or "us-ashburn-1",
+            profile=self.profile_name(req), region=default_region,
             tenancy=self.s.tenancy_ocid or "ocid1.tenancy.oc1..dev", fingerprint=data["fingerprint"],
             private_key_pem=data["private_key_pem"], token=token, token_expires_at=exp,
             access_expires_at=g.expires_at,

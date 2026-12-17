@@ -26,6 +26,7 @@ export default function CredentialsModal({ request, onClose }) {
       sub={ended ? "Access has ended" : request.grant?.expires_at && <>Approved access ends in <Countdown until={request.grant.expires_at} /></>}>
       {ended ? <p>This grant has expired. Submit a new request to generate credentials.</p> : !credentials ? (
         <div className="col">
+          {request.regions?.length > 0 && <p>Approved regions: {request.regions.join(", ")}</p>}
           <p>Generate a short-lived resource principal session token (RPST) for your approved access.</p>
           <div className="row">
             <button className="btn primary" type="button" disabled={busy} onClick={retrieve}>
@@ -36,6 +37,7 @@ export default function CredentialsModal({ request, onClose }) {
         </div>
       ) : (
         <div className="col credential-panel">
+          <p>The CLI profile defaults to <strong>{credentials.region}</strong>. Use <code>--region</code> to target another approved region.</p>
           <dl className="kv">
             <dt>Request ID claim</dt><dd><code>var_ext_request_id</code> = {credentials.claims.var_ext_request_id}</dd>
             <dt>CLI profile</dt><dd className="mono">{credentials.profile}</dd>

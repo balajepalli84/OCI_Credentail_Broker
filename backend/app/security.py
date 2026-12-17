@@ -45,7 +45,8 @@ class SessionCodec:
             return None
 
     def issue(self, response: Response, principal: Principal) -> None:
-        data = {"p": principal.model_dump(), "csrf": secrets.token_urlsafe(24), "iat": int(time.time())}
+        data = {"p": principal.model_dump(), "csrf": secrets.token_urlsafe(24), "iat": int(time.time()),
+                "realm": [self.s.mode, self.s.idcs_url, self.s.oidc_client_id]}
         response.set_cookie(self.cookie, self.encode(data), max_age=self.s.session_max_age_s, httponly=True,
                             secure=self.s.secure_cookies, samesite="lax", path="/")
 
@@ -54,7 +55,7 @@ class SessionCodec:
 
     def read(self, request: Request) -> tuple[Principal, str] | None:
         data = self.decode(request.cookies.get(self.cookie), self.s.session_max_age_s)
-        if not data:
+        if not data or data.get("realm") != [self.s.mode, self.s.idcs_url, self.s.oidc_client_id]:
             return None
         return Principal(**data["p"]), data["csrf"]
 

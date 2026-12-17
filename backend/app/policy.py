@@ -9,6 +9,7 @@ Each statement is bound to:
 from __future__ import annotations
 
 import re
+from datetime import datetime, timezone
 
 from .models import EMAIL_RE, OCID_RE, REQUEST_ID_RE, PermissionItem
 
@@ -29,6 +30,8 @@ def build_statements(
     compartment_id: str,
     tenancy_id: str,
     principal_type: str,
+    expires_at: datetime,
+    region_keys: list[str],
     principal_domain_id: str = "",
 ) -> list[str]:
     if not REQUEST_ID_RE.fullmatch(request_id):
@@ -43,13 +46,24 @@ def build_statements(
         raise ValueError("bad principal domain id")
 
     scope = "tenancy" if compartment_id == tenancy_id else f"compartment id {compartment_id}"
+    if expires_at.utcoffset() is None:
+        raise ValueError("policy expiry must include a timezone")
+    deadline = expires_at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     conditions = [
+        f"request.utc-timestamp before '{deadline}'",
         f"request.principal.type = '{principal_type}'",
         f"request.principal.ext_request_id = '{request_id}'",
         f"request.principal.ext_email = '{email.lower()}'",
     ]
     if principal_domain_id:
         conditions.append(f"request.principal.domain.id = '{principal_domain_id}'")
+    if not region_keys or any(not re.fullmatch(r"[A-Z0-9]{3}", key) for key in region_keys):
+        raise ValueError("invalid region keys")
+    if len(region_keys) == 1:
+        conditions.append(f"request.region = '{region_keys[0]}'")
+    else:
+        values = ", ".join(f"'{key}'" for key in region_keys)
+        conditions.append(f"request.region in ({values})")
     condition = "where all {" + ", ".join(conditions) + "}"
     out = []
     for item in items:

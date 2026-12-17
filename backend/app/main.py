@@ -211,6 +211,13 @@ def catalog(_p=Depends(user)):
     return C.catalog.public()
 
 
+@app.get("/api/regions")
+def regions(_p=Depends(user)):
+    names = sorted(C.workflow.subscribed_regions())
+    home = settings.tenancy_home
+    return {"regions": names, "home": home}
+
+
 @app.get("/api/compartments")
 def compartments(_p=Depends(user)):
     return C.workflow.compartments.requestable(C.workflow.rt().allow_tenancy_scope)

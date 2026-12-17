@@ -40,11 +40,11 @@ export default function Audit({ adminView = false }) {
             {rows.map((e) => (
               <Fragment key={e.seq}>
                 <tr className="click" onClick={() => setOpen(open === e.seq ? null : e.seq)}>
-                  <td><span className="exp-toggle">{open === e.seq ? "−" : "+"}</span></td>
-                  <td className="mono small">{e.seq}</td><td className="small">{fmtDate(e.ts)}</td><td>{eventLabel(e.type)}</td>
-                  <td className="small"><button className="btn link small" onClick={(ev) => { ev.stopPropagation(); apply({ ...filters, field: "actor", q: e.actor }); }}>{e.actor}</button></td>
-                  <td className="mono small">{e.request_id ? <Link to={`/approvals/${e.request_id}`} onClick={(ev) => ev.stopPropagation()}>{e.request_id}</Link> : "—"}</td>
-                  <td className="small faint">{e.ip || "—"}</td>
+                  <td data-label="Details"><button type="button" className="exp-toggle" aria-expanded={open === e.seq} aria-label={`Event ${e.seq} details`}>{open === e.seq ? "−" : "+"}</button></td>
+                  <td data-label="Sequence" className="mono small">{e.seq}</td><td data-label="Time" className="small">{fmtDate(e.ts)}</td><td data-label="Event">{eventLabel(e.type)}</td>
+                  <td data-label="Actor" className="small"><button className="btn link small" onClick={(ev) => { ev.stopPropagation(); apply({ ...filters, field: "actor", q: e.actor }); }}>{e.actor}</button></td>
+                  <td data-label="Request" className="mono small">{e.request_id ? <Link to={`/approvals/${e.request_id}`} onClick={(ev) => ev.stopPropagation()}>{e.request_id}</Link> : "—"}</td>
+                  <td data-label="Source IP" className="small faint">{e.ip || "—"}</td>
                 </tr>
                 {open === e.seq && (
                   <tr className="detail"><td /><td colSpan={6}>

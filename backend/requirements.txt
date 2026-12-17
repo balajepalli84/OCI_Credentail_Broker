@@ -1,2 +1,2 @@
 -r requirements-runtime.txt
-uvicorn[standard]==0.34.0
+uvicorn[standard]==0.58.0

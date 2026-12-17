@@ -36,9 +36,86 @@ def login(main, who: str) -> TestClient:
 
 
 COMP = "ocid1.compartment.oc1..aaaaaaaaproddata000000000000000000000000"
-BODY = {"compartment_id": COMP, "duration_hours": 2, "ticket": "INC-1",
+BODY = {"regions": ["us-ashburn-1"], "compartment_id": COMP, "duration_hours": 2, "ticket": "INC-1",
         "justification": "Investigate failed export job in data lake",
         "permissions": [{"verb": "read", "resource": "object-family"}]}
+
+
+def test_protected_broker_scope_and_ancestors(env, monkeypatch):
+    service = env.C.workflow.compartments
+    monkeypatch.setattr(service, "protected", frozenset({COMP}))
+    scopes = service.scopes()
+    assert scopes[COMP]["blocked"]
+    assert scopes[service.source.T]["blocked"]
+    assert not next(c for c in scopes.values() if c["name"] == "app-prod")["blocked"]
+    assert login(env, "alice").post("/api/requests", json=BODY).status_code == 400
+
+
+def test_reassigned_email_cannot_inherit_access(env, monkeypatch):
+    alice, bob = login(env, "alice"), login(env, "bob")
+    rid = alice.post("/api/requests", json=BODY).json()["id"]
+    path = f"/api/requests/{rid}"
+    monkeypatch.setitem(env.DEV_USERS["alice"], "sub", "different-identity")
+    successor = login(env, "alice")
+    assert successor.get("/api/requests").json() == []
+    assert successor.get(path).status_code == 404
+    assert successor.post(path + "/cancel").status_code == 404
+    assert bob.post(path + "/decision", json={"decision": "approve", "comment": "Scope checked"}).status_code == 200
+    assert successor.post(path + "/credentials").status_code == 404
+    assert successor.post(path + "/revoke", json={}).status_code == 404
+    assert alice.post(path + "/credentials").status_code == 200
+
+
+def test_production_approval_separation(env, monkeypatch):
+    alice, bob, carol = [login(env, name) for name in ("alice", "bob", "carol")]
+    body = {**BODY, "duration_hours": 12, "permissions": [{"verb": "manage", "resource": "secret-family"}]}
+    rid = alice.post("/api/requests", json=body).json()["id"]
+    path = f"/api/requests/{rid}/decision"
+    monkeypatch.setitem(env.DEV_USERS["carol"], "sub", env.DEV_USERS["bob"]["sub"])
+    renamed = login(env, "carol")
+    monkeypatch.setattr(env.C.workflow, "s", env.settings.model_copy(update={"mode": "oci"}))
+    decision = {"decision": "approve", "comment": "Work scope verified"}
+    assert carol.post(path, json=dict(decision, decision="override")).status_code == 403
+    assert carol.post(path, json=decision).status_code == 403
+    assert bob.post(path, json=decision).json()["status"] == "pending"
+    assert renamed.post(path, json=decision).status_code == 400
+    assert carol.post(path, json=decision).json()["status"] == "active"
+
+
+def test_changed_identity_domain_invalidates_session(env, monkeypatch):
+    client = login(env, "alice")
+    monkeypatch.setattr(env.settings, "idcs_url", "https://different.example.org")
+    assert client.get("/api/me").status_code == 401
+
+
+def test_oidc_userinfo_subject_must_match(env, monkeypatch):
+    from types import SimpleNamespace
+    from app import auth
+
+    client = auth.OidcClient(env.settings, "test")
+    client._jwks = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key="test"))
+    monkeypatch.setattr(client, "meta", lambda: {"issuer": "issuer", "token_endpoint": "token",
+                                                "userinfo_endpoint": "userinfo"})
+    monkeypatch.setattr(auth.httpx, "post", lambda *a, **kw: SimpleNamespace(
+        status_code=200, json=lambda: {"id_token": "test", "access_token": "test"}))
+    monkeypatch.setattr(auth.jwt, "decode", lambda *a, **kw: {"sub": "one", "nonce": "n", "aud": "app"})
+    monkeypatch.setattr(auth.httpx, "get", lambda *a, **kw: SimpleNamespace(
+        status_code=200, json=lambda: {"sub": "two", "email": "someone@example.org"}))
+    with pytest.raises(auth.AuthError, match="subject mismatch"):
+        client.finish("test", "state", {"state": "state", "nonce": "n", "verifier": "v"})
+
+
+def test_production_identity_requirements():
+    from app.auth import AuthError, make_principal
+    from app.config import Settings
+    with pytest.raises(ValueError, match="Functions require"):
+        Settings(mode="dev", runtime="function")
+    settings = Settings(mode="dev").model_copy(update={"mode": "oci"})
+    claims = {"sub": "stable-subject", "email": "person@example.org"}
+    for invalid in (None, False, "true"):
+        with pytest.raises(AuthError):
+            make_principal(settings, dict(claims, email_verified=invalid), [])
+    assert make_principal(settings, dict(claims, email_verified=True), []).sub == claims["sub"]
 
 
 def test_happy_path_and_credentials(env):
@@ -57,7 +134,8 @@ def test_happy_path_and_credentials(env):
     assert "secret_id" not in req["grant"]
     stmts = req["grant"]["statements"]
     assert all(f"request.principal.ext_request_id = '{rid}'" in s for s in stmts)
-    assert all("request.utc-timestamp" not in s for s in stmts)
+    deadline = req["grant"]["expires_at"][:19] + "Z"
+    assert all(f"request.utc-timestamp before '{deadline}'" in s for s in stmts)
     assert all("ext_email = 'alice@acme.dev'" in s for s in stmts)
 
     # only the requester can retrieve
@@ -146,7 +224,7 @@ def test_only_portal_routes_are_retained_at_sign_in(env):
 
 def test_sign_in_audit_failure_does_not_issue_session(env, monkeypatch):
     monkeypatch.setattr(env.settings, "mode", "oci")
-    principal = env.make_principal(env.settings, env.DEV_USERS["alice"], [])
+    principal = env.make_principal(env.settings, dict(env.DEV_USERS["alice"], email_verified=True), [])
 
     class Identity:
         def finish(self, code, state, flow):
@@ -342,6 +420,85 @@ def test_admin_settings_and_compartments(env):
     assert "settings.updated" in types and "compartment.updated" in types
 
 
+def test_scoped_region_catalog(env, monkeypatch):
+    alice = login(env, "alice")
+    service = env.C.workflow.compartments
+    monkeypatch.setattr(service, "source", object())
+    assert alice.get("/api/regions").status_code == 400
+    catalog = {"tenancy": env.settings.tenancy_ocid, "regions": {"us-ashburn-1": "IAD"}}
+    service.meta.put("region-subscriptions", catalog)
+    assert alice.get("/api/regions").json()["regions"] == ["us-ashburn-1"]
+    service.meta.put("region-subscriptions", dict(catalog, tenancy="another"))
+    assert alice.get("/api/regions").status_code == 400
+    service.meta.put("region-subscriptions", dict(catalog, regions={"us-ashburn-1": "bad key"}))
+    assert alice.get("/api/regions").status_code == 400
+
+
+def test_required_region_validation(env):
+    alice = login(env, "alice")
+    for path in ("/api/policy/preview", "/api/requests"):
+        assert alice.post(path, json={k:v for k,v in BODY.items() if k != "regions"}).status_code == 422
+        for names in ([], ["us-ashburn-1"] * 2, ["unknown"], ["*"]):
+            assert alice.post(path, json=dict(BODY, regions=names)).status_code in (400, 422)
+
+
+@pytest.mark.parametrize("names,keys,default", [
+    (["us-phoenix-1"], ["PHX"], "us-phoenix-1"),
+    (["eu-frankfurt-1", "us-phoenix-1"], ["FRA", "PHX"], "eu-frankfurt-1"),
+    (["us-phoenix-1", "us-ashburn-1", "eu-frankfurt-1"], ["PHX", "IAD", "FRA"], "us-ashburn-1"),
+])
+def test_regional_policy_and_credentials(env, names, keys, default):
+    alice, bob = login(env, "alice"), login(env, "bob")
+    choices = alice.get("/api/regions").json()
+    assert choices["home"] == "us-ashburn-1" and set(names) <= set(choices["regions"])
+    body = dict(BODY, regions=names)
+    preview = alice.post("/api/policy/preview", json=body).json()
+    body["preview_token"] = preview["preview_token"]
+    assert alice.post("/api/requests", json=dict(body, regions=["us-ashburn-1"])).status_code == 400
+    row = alice.post("/api/requests", json=body).json()
+    assert row["regions"] == names
+    path = "/api/requests/" + row["id"]
+    decision = {"decision":"approve", "comment":"Regions verified"}
+    result = bob.post(path + "/decision", json=decision).json()
+    statements = result["grant"]["statements"]
+    assert statements == preview["statements"] and len(statements) == 1
+    statement = statements[0]
+    assert "where all {request.utc-timestamp" in statement
+    assert f"request.principal.ext_request_id = '{row['id']}'" in statement
+    assert statement.count("request.region") == 1
+    if len(keys) == 1:
+        assert "request.region = 'PHX'" in statement
+    else:
+        assert statement.split("request.region in (")[1].removesuffix(")}").split(", ") == [
+            f"'{key}'" for key in keys
+        ]
+    credentials = alice.post(path + "/credentials").json()
+    for field in ("config", "bash", "powershell"):
+        assert f"region={default}" in credentials[field]
+    assert f"--region {default}" in credentials["usage"]
+
+
+def test_region_selection_counts_permissions_only(env):
+    alice, bob, admin = [login(env, name) for name in ("alice", "bob", "carol")]
+    body = dict(BODY, regions=["us-ashburn-1", "us-phoenix-1"],
+                permissions=BODY["permissions"] + [{"verb": "read", "resource": "vcns"}])
+    req = alice.post("/api/requests", json=body).raise_for_status().json()
+    grant = bob.post(f"/api/requests/{req['id']}/decision", json={
+        "decision": "approve", "comment": "Both regions reviewed"}).raise_for_status().json()["grant"]
+    assert len(grant["statements"]) == 2
+    assert all("request.region in ('IAD', 'PHX')" in s for s in grant["statements"])
+    assert admin.get("/api/admin/capacity").json()["statements"] == 2
+
+
+def test_region_removed_before_approval(env, monkeypatch):
+    alice, bob = login(env, "alice"), login(env, "bob")
+    rid = alice.post("/api/requests", json=BODY).json()["id"]
+    monkeypatch.setattr(env.C.workflow.compartments.source, "subscribed_regions", lambda: {"us-phoenix-1":"PHX"})
+    url = "/api/requests/" + rid
+    assert bob.post(url + "/decision", json={"decision":"approve","comment":"Scope reviewed"}).status_code == 400
+    assert alice.get(url).json()["status"] == "pending"
+
+
 def test_gateway_bridge(env):
     import asyncio
     from app.gateway import call_asgi
@@ -349,6 +506,18 @@ def test_gateway_bridge(env):
         env.app, "GET", "/broker/api/public-config?x=1", {"x-real-ip": "10.0.0.9"}, b"", "/broker"))
     assert status == 200 and json.loads(body)["mode"] == "dev"
     assert "content-security-policy" in {k.lower() for k in headers}
+
+
+def test_gateway_streams_complete_frontend_files(env):
+    import asyncio
+    import re
+    from app.gateway import call_asgi
+    static = Path(__file__).resolve().parents[1] / 'app' / 'static'
+    status, _, body = asyncio.run(call_asgi(env.app, 'GET', '/broker/', {}, b'', '/broker'))
+    assert status == 200 and body == (static / 'index.html').read_bytes()
+    asset = re.search(rb'src="\./(assets/[^\"]+\.js)"', body).group(1).decode()
+    status, _, body = asyncio.run(call_asgi(env.app, 'GET', '/broker/' + asset, {}, b'', '/broker'))
+    assert status == 200 and body == (static / asset).read_bytes()
 
 def test_policy_preview_matches_approved_statement_and_bounds_rpst(env):
     from datetime import datetime
@@ -361,7 +530,11 @@ def test_policy_preview_matches_approved_statement_and_bounds_rpst(env):
     assert req["id"] in preview["statements"][0]
     assert requester.post("/api/requests", json=body).status_code == 400
     grant = manager.post(f"/api/requests/{req['id']}/decision", json={"decision": "approve", "comment": "Shorter access window", "duration_hours": 1}).json()["grant"]
-    assert preview["statements"] == req["preview_statements"] == grant["statements"]
+    assert preview["statements"] == req["preview_statements"]
+    before = preview["expires_at"][:19] + "Z"
+    after = grant["expires_at"][:19] + "Z"
+    assert after < before
+    assert grant["statements"] == [s.replace(before, after) for s in preview["statements"]]
     cred = requester.post(f"/api/requests/{req['id']}/credentials").json()
     exp = jwt.decode(cred["token"], options={"verify_signature": False})["exp"]
     assert exp <= datetime.fromisoformat(grant["expires_at"]).timestamp()
@@ -552,6 +725,7 @@ def test_extension_replaces_policy_and_reuses_profile_at_capacity(env):
     reason = {"additional_hours": 1, "justification": "Finish validating the storage migration"}
     assert admin.post(f"/api/requests/{rid}/extensions", json=reason).status_code == 404
     extension = user.post(f"/api/requests/{rid}/extensions", json=reason).json()
+    assert extension["regions"] == BODY["regions"]
     assert extension["extension_of"] == rid and extension["status"] == "pending"
     assert user.post(f"/api/requests/{rid}/extensions", json=reason).status_code == 400
     assert user.post(f"/api/requests/{extension['id']}/credentials").status_code == 400

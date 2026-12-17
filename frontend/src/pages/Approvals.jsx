@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
-import { Expander, Loading, PageHead, Perms, PolicyBlock, RiskPill, Segmented, StatusPill, ago, fmtDate, useApp, useLive } from "../ui";
+import { Expander, Loading, PageHead, Perms, RegionList, PolicyBlock, RiskPill, Segmented, StatusPill, ago, fmtDate, useApp, useLive } from "../ui";
 
 export default function Approvals() {
   const { me, refreshStats } = useApp();
@@ -31,15 +31,15 @@ export default function Approvals() {
               {rows.map((r) => (
                 <Fragment key={r.id}>
                   <tr>
-                    <td><button type="button" className="exp-toggle" aria-expanded={openRow === r.id}
+                    <td data-label="Review"><button type="button" className="exp-toggle" aria-expanded={openRow === r.id}
                       aria-label={`Review ${r.id}`} onClick={() => setOpenRow(openRow === r.id ? null : r.id)}>
                       {openRow === r.id ? "−" : "+"}
                     </button></td>
-                    <td><span className="mono">{r.id}</span><div className="xs faint">{r.duration_hours}h · {r.admin_override ? "Admin override" : `${r.approvals.length}/${r.required_approvals} approvals`}</div></td>
-                    <td>{r.requester_name}<div className="xs faint">{r.requester_email}</div></td>
-                    <td><Perms list={r.permissions} max={3} /><div className="small faint">{r.compartment_path}</div></td>
-                    <td><RiskPill r={r.risk} /></td><td><StatusPill s={r.status} /></td>
-                    <td className="small muted">{tab === "waiting" ? fmtDate(r.approval_deadline) : ago(r.created_at)}</td>
+                    <td data-label="Request"><span className="mono">{r.id}</span><div className="xs faint">{r.duration_hours}h · {r.admin_override ? "Admin override" : `${r.approvals.length}/${r.required_approvals} approvals`}</div></td>
+                    <td data-label="Requester">{r.requester_name}<div className="xs faint">{r.requester_email}</div></td>
+                    <td data-label="Access"><Perms list={r.permissions} max={3} /><div className="small faint">{r.compartment_path}</div><div className="small muted"><RegionList regions={r.regions} /></div></td>
+                    <td data-label="Risk"><RiskPill r={r.risk} /></td><td data-label="Status"><StatusPill s={r.status} /></td>
+                    <td data-label={tab === "waiting" ? "Expires" : "Submitted"} className="small muted">{tab === "waiting" ? fmtDate(r.approval_deadline) : ago(r.created_at)}</td>
                   </tr>
                   {openRow === r.id && (
                     <tr className="detail"><td /><td colSpan={6}>
@@ -63,14 +63,14 @@ export function eligibleReviewer(me, r) {
 }
 
 export function QuickReview({ r, me, onDone, onOpen }) {
-  const { toast } = useApp();
+  const { toast, mode } = useApp();
   const [comment, setComment] = useState("");
   const [dur, setDur] = useState(r.duration_hours);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const own = r.requester_email === me.email.toLowerCase();
   const already = r.approvals.some((approval) => approval.by.toLowerCase() === me.email.toLowerCase());
-  const direct = me.is_admin && r.required_approvals > 1 && !r.approvals.length;
+  const direct = mode === "dev" && me.is_admin && r.required_approvals > 1 && !r.approvals.length;
   const canDecide = eligibleReviewer(me, r) && r.status === "pending" && !own && !already;
   const decide = async (decision) => {
     if (comment.trim().length < 5) return setError("Enter a decision justification of at least 5 characters.");

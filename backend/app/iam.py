@@ -143,6 +143,9 @@ class OciCompartmentDirectory(CompartmentDirectory):
 
 
 class DevCompartmentDirectory(CompartmentDirectory):
+    def subscribed_regions(self):
+        return {"us-ashburn-1": "IAD", "us-phoenix-1": "PHX", "eu-frankfurt-1": "FRA"}
+
     T = "ocid1.tenancy.oc1..aaaaaaaadevtenancy000000000000000000"
 
     def list(self, fresh=False):

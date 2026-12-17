@@ -2,7 +2,7 @@ import RevokeAccess from "../components/RevokeAccess";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
-import { Countdown, Expander, Loading, PageHead, Perms, RiskPill, Segmented, Switch, ago, fmtDate, useApp, useLive } from "../ui";
+import { Countdown, Expander, Loading, PageHead, Perms, RegionList, RiskPill, Segmented, Switch, ago, fmtDate, useApp, useLive } from "../ui";
 
 import AdminOverview from "./AdminOverview";
 import Requests from "./Requests";
@@ -78,7 +78,7 @@ function Compartments() {
         <div className="card stat"><div className="k">Last sync</div><div className="v" style={{ fontSize: 18 }}>{data.last_sync ? ago(data.last_sync.at) : "never"}</div><div className="s">{data.last_sync ? `by ${data.last_sync.by} · auto-sync hourly` : ""}</div></div>
       </div>
       <div className="toolbar" style={{ margin: 0 }}>
-        <input className="input" style={{ maxWidth: 360 }} placeholder="Filter compartments…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="input" style={{ maxWidth: 360 }} aria-label="Filter compartments" placeholder="Filter compartments…" value={q} onChange={(e) => setQ(e.target.value)} />
         <Segmented value={show} onChange={setShow} options={[{ value: "all", label: "All" }, { value: "on", label: "Requestable" }, { value: "off", label: "Hidden" }]} />
         {q && <span className="chip">Path: <b>{q}</b><button onClick={() => setQ("")}>×</button></span>}
         <span className="grow" />
@@ -96,13 +96,13 @@ function Compartments() {
               const hasKids = kids(c).length > 0;
               return (
                 <tr key={c.id}>
-                  <td><div className="row" style={{ paddingLeft: depth * 20 }}>
-                    {hasKids && !q ? <button className="exp-toggle" onClick={() => setOpen((s) => { const n = new Set(s); n.has(c.path) ? n.delete(c.path) : n.add(c.path); return n; })}>{open.has(c.path) ? "−" : "+"}</button> : <span style={{ width: 20 }} />}
+                  <td data-label="Compartment"><div className="row" style={{ paddingLeft: depth * 20 }}>
+                    {hasKids && !q ? <button className="exp-toggle" aria-expanded={open.has(c.path)} aria-label={`Subcompartments of ${c.name}`} onClick={() => setOpen((s) => { const n = new Set(s); n.has(c.path) ? n.delete(c.path) : n.add(c.path); return n; })}>{open.has(c.path) ? "−" : "+"}</button> : <span style={{ width: 20 }} />}
                     <div><b>{q ? c.path : c.name}</b>{c.is_tenancy && <span className="chip" style={{ marginLeft: 6 }}>root</span>}<div className="xs faint mono">{c.id.slice(0, 38)}…{c.blocked && <div>Blocked by chain restriction</div>}</div></div>
                   </div></td>
-                  <td className="small muted">{c.description}</td>
-                  <td><input className="input" defaultValue={c.note || ""} placeholder="e.g. prod – change ticket required" onBlur={(e) => e.target.value !== (c.note || "") && update(c, { note: e.target.value })} /></td>
-                  <td><Switch on={c.requestable} label={`Requestable ${c.name}`} onChange={(v) => update(c, { requestable: v })} /></td>
+                  <td data-label="Description" className="small muted">{c.description}</td>
+                  <td data-label="Note for requesters"><input className="input" aria-label={`Note for ${c.name}`} defaultValue={c.note || ""} placeholder="e.g. prod – change ticket required" onBlur={(e) => e.target.value !== (c.note || "") && update(c, { note: e.target.value })} /></td>
+                  <td data-label="Requestable"><Switch on={c.requestable} label={`Requestable ${c.name}`} onChange={(v) => update(c, { requestable: v })} /></td>
                 </tr>
               );
             })}
@@ -170,10 +170,10 @@ function Grants() {
           <tbody>
             {data.map((r) => (
               <tr key={r.id} className="click" onClick={() => nav(`/approvals/${r.id}`)}>
-                <td className="mono">{r.id}</td><td>{r.requester_email}</td>
-                <td><Perms list={r.permissions} max={3} /><div className="small faint">{r.compartment_path}</div></td>
-                <td><RiskPill r={r.risk} /></td><td className="mono small">{r.grant?.policy_name || "Provisioning"}</td>
-                <td>{r.grant ? <Countdown until={r.grant.expires_at} /> : "Pending"}</td>
+                <td data-label="Request" className="mono"><Link onClick={e => e.stopPropagation()} to={`/approvals/${r.id}`}>{r.id}</Link></td><td data-label="User">{r.requester_email}</td>
+                <td data-label="Access"><Perms list={r.permissions} max={3} /><div className="small faint">{r.compartment_path}</div><div className="small muted"><RegionList regions={r.regions} /></div></td>
+                <td data-label="Risk"><RiskPill r={r.risk} /></td><td data-label="Policy" className="mono small">{r.grant?.policy_name || "Provisioning"}</td>
+                <td data-label="Ends in">{r.grant ? <Countdown until={r.grant.expires_at} /> : "Pending"}</td>
                 <td><RevokeAccess request={r} onDone={reload} /></td>
               </tr>
             ))}
@@ -208,15 +208,15 @@ function Capacity() {
   return <Expander title="Policy capacity" sub="Broker-managed grants">
     <p>{data.policies} of {data.policy_limit} policies in use. {data.statements} of {data.statement_limit} statements in use.</p>
     <table className="t"><thead><tr><th>Scope</th><th>Statements used</th><th>Scope limit</th><th>Available for approval</th></tr></thead>
-      <tbody>{data.scopes.map(s => <tr key={s.name}><td>{s.name}</td><td>{s.statements}</td><td>{s.limit}</td>
-        <td>{Math.max(0, Math.min(data.policy_limit - data.policies, data.statement_limit - data.statements, s.limit - s.statements))}</td></tr>)}</tbody></table>
+      <tbody>{data.scopes.map(s => <tr key={s.name}><td data-label="Scope">{s.name}</td><td data-label="Statements used">{s.statements}</td><td data-label="Scope limit">{s.limit}</td>
+        <td data-label="Available for approval">{Math.max(0, Math.min(data.policy_limit - data.policies, data.statement_limit - data.statements, s.limit - s.statements))}</td></tr>)}</tbody></table>
     {(full || data.scopes.some(s => s.statements >= s.limit)) && <p role="alert" className="err">Capacity reached. Revoke an active grant in the affected scope before approving more access.</p>}
     <p className="small muted">{data.cleanup ? `Last expiry check: ${fmtDate(data.cleanup.at)}. Grants expired: ${data.cleanup.expired}. Failed cleanups: ${data.cleanup.failures}.` : "Waiting for the first scheduled cleanup report."}</p>
   </Expander>;
 }
 
 function Settings() {
-  const { toast, reloadMe } = useApp();
+  const { toast, reloadMe, mode } = useApp();
   const { data } = useLive("api/admin/settings", { interval: 0 });
   const [v, setV] = useState(null);
   useEffect(() => { if (data) setV(data.values); }, [data]);
@@ -238,14 +238,14 @@ function Settings() {
                 <input aria-label={label + " slider"} type="range" min="1" max="100" value={v[k] || 1} onChange={e => setV({...v,[k]: Number(e.target.value)})} />
                 <input aria-label={label} className="input" style={{width:80}} type="number" min="1" max="100" value={v[k]} onChange={e => setV({...v,[k]: e.target.value === "" ? "" : Number(e.target.value)})} />
               </div>}
-              {type === "number" && <input className="input" type="number" value={v[k]} onChange={(e) => setV({ ...v, [k]: Number(e.target.value) })} />}
-              {type === "select" && <select value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })}>{["low", "medium", "high", "critical", "never"].map((x) => <option key={x}>{x}</option>)}</select>}
+              {type === "number" && <input aria-label={label} className="input" type="number" value={v[k]} onChange={(e) => setV({ ...v, [k]: Number(e.target.value) })} />}
+              {type === "select" && <select aria-label={label} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })}>{["low", "medium", "high", "critical", ...(mode === "dev" ? ["never"] : [])].map((x) => <option key={x}>{x}</option>)}</select>}
               {type === "bool" && <div><Switch on={v[k]} label={label} onChange={(x) => setV({ ...v, [k]: x })} /></div>}
               <div className="hint">{hint} Default: {String(data.defaults[k])}</div>
             </div>
           ))}
         </div>
-        <div className="row" style={{ marginTop: 14 }}>
+        <div className="row wrap" style={{ marginTop: 14 }}>
           {invalidQuota && <p role="alert">Enter a whole number from 1 to 100 for each statement limit.</p>}
           {saveError && <p role="alert">{saveError}</p>}
           <button className="btn primary" disabled={!changed || invalidQuota} onClick={save}>Save guardrails</button>
@@ -284,7 +284,7 @@ function Integrity() {
       {res && !res.ok && (
         <Expander title="Problems" sub={`${res.problems.length}`}>
           <table className="t"><thead><tr><th>Seq</th><th>Problem</th></tr></thead>
-            <tbody>{res.problems.map((p) => <tr key={p.seq + p.problem}><td className="mono">#{p.seq}</td><td>{p.problem}</td></tr>)}</tbody></table>
+            <tbody>{res.problems.map((p) => <tr key={p.seq + p.problem}><td data-label="Seq" className="mono">#{p.seq}</td><td data-label="Problem">{p.problem}</td></tr>)}</tbody></table>
         </Expander>
       )}
     </div>

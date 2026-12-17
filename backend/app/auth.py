@@ -32,6 +32,8 @@ def _pkce() -> tuple[str, str]:
 
 
 def group_names(raw) -> list[str]:
+    if raw is not None and not isinstance(raw, list):
+        raise AuthError("invalid group claim")
     out = []
     for g in raw or []:
         if isinstance(g, str):
@@ -42,14 +44,18 @@ def group_names(raw) -> list[str]:
 
 
 def make_principal(settings: Settings, claims: dict, groups: list[str]) -> Principal:
-    email = (claims.get("email") or claims.get("sub") or "").strip().lower()
+    if not isinstance(claims.get("sub"), str) or not claims["sub"].strip():
+        raise AuthError("missing subject")
+    if not settings.is_dev and claims.get("email_verified") is not True:
+        raise AuthError("verified email required")
+    email = (claims.get("email") or "").strip().lower()
     if not EMAIL_RE.fullmatch(email):
         raise AuthError("your account has no valid e-mail address")
     if settings.allowed_email_domains and email.split("@")[1] not in settings.allowed_email_domains:
         raise AuthError("e-mail domain not allowed")
     name = claims.get("name") or claims.get("user_displayname") or email
     return Principal(
-        sub=claims.get("sub", email), email=email, name=name[:120],
+        sub=claims["sub"], email=email, name=name[:120],
         user_ocid=claims.get("user_ocid"), groups=groups,
         is_approver=settings.approver_group in groups,
         is_admin=settings.admin_group in groups,
@@ -72,8 +78,12 @@ class OidcClient:
         if not self._meta or time.time() - self._meta_at > 3600:
             r = httpx.get(f"{self.s.idcs_url.rstrip('/')}/.well-known/openid-configuration", timeout=10)
             r.raise_for_status()
-            self._meta, self._meta_at = r.json(), time.time()
-            self._jwks = PyJWKClient(self._meta["jwks_uri"], cache_keys=True, lifespan=3600)
+            metadata = r.json()
+            for field in ("issuer", "authorization_endpoint", "token_endpoint", "userinfo_endpoint", "jwks_uri"):
+                if not metadata.get(field, "").startswith("https://"):
+                    raise AuthError("invalid identity provider metadata")
+            self._jwks = PyJWKClient(metadata["jwks_uri"], lifespan=300)
+            self._meta, self._meta_at = metadata, time.time()
         return self._meta
 
     def start(self, *, reauthenticate: bool = False) -> tuple[str, dict]:
@@ -104,15 +114,25 @@ class OidcClient:
         key = self._jwks.get_signing_key_from_jwt(id_token).key
         claims = jwt.decode(id_token, key, algorithms=["RS256"], audience=self.s.oidc_client_id,
                             issuer=meta["issuer"], options={"require": ["exp", "iat", "sub"]}, leeway=60)
+        audience = claims["aud"]
+        if ("azp" in claims or (isinstance(audience, list) and len(audience) > 1)) and (
+                claims.get("azp") != self.s.oidc_client_id):
+            raise AuthError("invalid authorized party")
         if not secrets.compare_digest(claims.get("nonce", ""), flow["nonce"]):
             raise AuthError("invalid nonce")
 
         groups = group_names(claims.get(self.s.groups_claim))
-        if not groups or "email" not in claims:
+        if not groups or "email" not in claims or "email_verified" not in claims:
             ui = httpx.get(meta["userinfo_endpoint"], timeout=10,
                            headers={"Authorization": f"Bearer {tokens['access_token']}"})
             if ui.status_code == 200:
                 info = ui.json()
+                if info.get("sub") != claims["sub"]:
+                    raise AuthError("userinfo subject mismatch")
+                if info.get("email") and claims.get("email") and info["email"] != claims["email"]:
+                    raise AuthError("userinfo email mismatch")
+                if info.get("email"):
+                    claims.setdefault("email_verified", info.get("email_verified"))
                 groups = groups or group_names(info.get(self.s.groups_claim))
                 claims.setdefault("email", info.get("email"))
                 claims.setdefault("name", info.get("name"))

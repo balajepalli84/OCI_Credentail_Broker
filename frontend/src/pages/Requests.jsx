@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Expander, Loading, PageHead, Perms, RiskPill, Segmented, StatusPill, ago, useLive } from "../ui";
+import { Expander, Loading, PageHead, Perms, RegionList, RiskPill, Segmented, StatusPill, ago, useLive } from "../ui";
 
 const GROUPS = {
   all: () => true,
@@ -37,10 +37,10 @@ export default function Requests({ adminView = false }) {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} className="click" onClick={() => nav(`/requests/${r.id}`)}>
-                  <td className="mono">{r.id}</td>{adminView && <td>{r.requester_email}</td>}
-                  <td><Perms list={r.permissions} max={3} /><div className="small faint">{r.compartment_path}</div></td>
-                  <td>{r.duration_hours}h</td><td><RiskPill r={r.risk} /></td><td><StatusPill s={r.status} /></td>
-                  <td className="small muted">{ago(r.created_at)}</td>
+                  <td data-label="Request" className="mono"><Link onClick={e => e.stopPropagation()} to={`/requests/${r.id}`}>{r.id}</Link></td>{adminView && <td data-label="Requester">{r.requester_email}</td>}
+                  <td data-label="Access"><Perms list={r.permissions} max={3} /><div className="small faint">{r.compartment_path}</div><div className="small muted"><RegionList regions={r.regions} /></div></td>
+                  <td data-label="Duration">{r.duration_hours}h</td><td data-label="Risk"><RiskPill r={r.risk} /></td><td data-label="Status"><StatusPill s={r.status} /></td>
+                  <td data-label="Submitted" className="small muted">{ago(r.created_at)}</td>
                   {!adminView && <td><button className="btn sm" title="Request the same access again" onClick={(e) => { e.stopPropagation(); nav(`/new?clone=${r.id}`); }}>Request again</button></td>}
                 </tr>
               ))}

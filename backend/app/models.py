@@ -82,6 +82,15 @@ class PermissionItem(BaseModel):
 
 
 class NewRequest(BaseModel):
+    regions: list[str] = Field(min_length=1, max_length=100)
+
+    @field_validator("regions")
+    @classmethod
+    def distinct_regions(cls, values):
+        if len(values) != len(set(values)):
+            raise ValueError("Select each region only once")
+        return values
+
     compartment_id: str
     permissions: list[PermissionItem] = Field(min_length=1, max_length=25)
     preview_token: str | None = Field(default=None, max_length=65536)
@@ -133,6 +142,7 @@ class Decision(BaseModel):
 
 
 class Approval(BaseModel):
+    subject: str | None = None  # Older records carry only the email.
     by: str
     name: str
     at: datetime
@@ -165,6 +175,8 @@ class AccessRequest(BaseModel):
     extension_of: str | None = None
     previous_expiry: datetime | None = None
     id: str
+    region_keys: list[str] = Field(default_factory=list)
+    regions: list[str] = Field(default_factory=list)  # Older records predate region selection.
     requester_sub: str
     requester_email: str
     requester_name: str

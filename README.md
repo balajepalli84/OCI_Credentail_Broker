@@ -26,7 +26,7 @@ sequenceDiagram
   F->>N: cb_requests row (status=pending, history)
   F->>W: chain/<seq>.json (hash-linked)
   F->>O: ONS approver topic → email to approvers
-  A->>G: Approve / deny (SoD, manager then admin, or explicit admin override)
+  A->>G: Approve / deny (SoD, manager then admin, explicit admin override in dev only)
   F->>N: Conditional update (ETag) → active
   F->>O: Create policy: Allow any-user to <verb> <res> in compartment ... where ext_request_id, ext_email and identity domain
   F->>O: New key pair → Vault secret; email requester (approved / denied + reason)
@@ -39,7 +39,7 @@ sequenceDiagram
 
 ## Run locally on Windows
 
-Install Git, Node.js 18+ with npm, and Python 3.11 or 3.12. Open PowerShell at the repository root. Local mode uses simulated OCI services and local identities.
+Install Git, Node.js 24 with npm, and Python 3.11 or 3.12. Open PowerShell at the repository root. Local mode uses simulated OCI services and local identities.
 
 ```powershell
 Push-Location frontend
@@ -58,7 +58,7 @@ If using Python 3.12, substitute `py -3.12` in the environment creation command.
 ### Try one complete request
 
 1. Sign in as **Carol** (admin). Open **Admin → Compartments → Compartment chain rules**. Select the **prod** chain, enter `bob@acme.dev` under managers, and save. Repeat for any additional chains Bob should manage. Manager assignments include descendants. An unassigned manager starts with an empty approval queue.
-2. Sign in as **Alice** (requester). Under **Request access**, choose **acme / prod / data-prod**, request **read** on **object-family**, enter a business justification, and submit. Copy the request ID.
+2. Sign in as **Alice** (requester). Under **Request access**, choose **acme / prod / data-prod**, request **read** on **object-family**, select one or more regions, enter a business justification, and submit. Copy the request ID.
 3. Sign in as **Bob** (manager). Open **Approvals → Waiting**, expand Alice’s request, enter a decision justification, and approve. For a multi-level request, Carol must complete final approval. Alternatively, Carol can use **Override manager and approve** before the first approval. Self-approval is blocked.
 4. As Alice, open the active grant under **My requests** and retrieve credentials. Local credentials simulate the exchange. An OCI deployment produces the usable CLI profile. Use **Audit** to find the request ID and inspect its recorded events.
 5. To restrict a subtree, Carol can select its chain root and save **Restrict this chain**. New requests and pending approvals are blocked there, below it, and at broader scopes that would include it. Existing active grants retain their expiry.
