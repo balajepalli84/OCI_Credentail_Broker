@@ -12,14 +12,42 @@ requester's e-mail and request id. The user gets a copy-paste OCI CLI profile.
 
 ## Watch the workflow
 
-In this 2:37 walkthrough, Alice investigates a failed nightly billing export using temporary access
-to OCI Object Storage. Follow a request from manager setup and approval through credential
-generation, CLI use, early revocation, and audit. The video shows how to set up temporary credentials
-with **PowerShell**, **macOS/Linux**, or **manual token and PEM setup**.
+Checkout is timing out after a production network change. In 2:21, see how Carol configures
+approvals and guardrails, Bob reviews the incident, and Alice uses temporary read access to
+find a missing route to the payment network. The demo covers PowerShell, macOS/Linux, manual
+token and PEM setup, early revocation, and audit.
 
-https://github.com/user-attachments/assets/fd561353-dfff-49ae-b23a-533f1c27b38b
+https://github.com/user-attachments/assets/94ad7eab-ab05-421f-9ece-1e5e4b51d839
 
 The portal runs in [local demo mode](#run-locally-on-windows) and the terminal output is illustrative.
+
+## Choose a role or custom policies
+
+Under **Request access → Permissions**, select **Predefined role** to review a fixed set of
+statements. Choose **Custom policies** to build your own list. Switching back restores your
+custom draft. For either option, choose the scope, regions and duration, then review the IAM
+preview before submitting. Approvers review the actual statements. The broker saves these
+permissions with the request, so later catalog edits do not change existing grants.
+
+| Role | Permissions in the requested scope |
+| --- | --- |
+| Network Investigator | Read virtual networks, load balancers and metrics |
+| Network Admin | Manage virtual networks and load balancers. Read metrics and audit events |
+| Security Admin | Manage logging and alarms. Read audit events and metrics |
+| Storage Admin | Manage volume backup policies and assignments. Read volume resources and bucket settings |
+| Database Admin | Manage database and Autonomous Database families. Read metrics |
+| Auditor | Read audit events, instances, bucket settings and network security groups |
+
+These broker presets adapt the service responsibilities in [OCI Core Landing Zone IAM policies](https://github.com/oci-landing-zones/terraform-oci-core-landingzone/blob/672037acf1674719faac61988debb17106051bf9/iam_policies.tf).
+They grant temporary access without adding users to IAM groups. Storage Admin focuses on backup
+administration because the Landing Zone's deletion-specific conditions require finer controls
+than the broker's verb and resource selector supports. See the [role definitions](backend/app/data/catalog.json)
+for exact statements.
+
+In **Admin → Compartments**, assign managers to a chain or restrict it. In **Admin → Guardrails**,
+set duration, approval timeout, two-approval risk threshold, retrieval limits and statement quotas.
+Roles above the per-request statement limit appear disabled. Both request modes use the same
+server-side policy checks.
 
 ## How it works
 
@@ -71,7 +99,7 @@ If using Python 3.12, substitute `py -3.12` in the environment creation command.
 ### Try one complete request
 
 1. Sign in as **Carol** (admin). Open **Admin → Compartments → Compartment chain rules**. Select the **prod** chain, enter `bob@acme.dev` under managers, and save. Repeat for any additional chains Bob should manage. Manager assignments include descendants. An unassigned manager starts with an empty approval queue.
-2. Sign in as **Alice** (requester). Under **Request access**, choose **acme / prod / data-prod**, request **read** on **object-family**, select one or more regions, enter a business justification, and submit. Copy the request ID.
+2. Sign in as **Alice** (requester). Under **Request access**, choose **Predefined role → Network Investigator**, **acme / prod / network-prod**, and **us-ashburn-1**. Request two hours to check routing and load balancer metrics for checkout timeouts under ticket `INC-2048`. For a route-table check alone, choose **Custom policies → read → route-tables**. Review the policy, submit, and copy the request ID.
 3. Sign in as **Bob** (manager). Open **Approvals → Waiting**, expand Alice’s request, enter a decision justification, and approve. For a multi-level request, Carol must complete final approval. Alternatively, Carol can use **Override manager and approve** before the first approval. Self-approval is blocked.
 4. As Alice, open the active grant under **My requests** and retrieve credentials. Local credentials simulate the exchange. An OCI deployment produces the usable CLI profile. Use **Audit** to find the request ID and inspect its recorded events.
 5. To restrict a subtree, Carol can select its chain root and save **Restrict this chain**. New requests and pending approvals are blocked there, below it, and at broader scopes that would include it. Existing active grants retain their expiry.

@@ -1000,6 +1000,72 @@
    }
   ]
  },
+ "roles": [
+  {
+   "id": "network-investigator",
+   "name": "Network Investigator",
+   "description": "Diagnose connectivity and load balancer issues with read-only access.",
+   "permissions": [
+    {"verb": "read", "resource": "virtual-network-family"},
+    {"verb": "read", "resource": "load-balancers"},
+    {"verb": "read", "resource": "metrics"}
+   ]
+  },
+  {
+   "id": "network-admin",
+   "name": "Network Admin",
+   "description": "Manage virtual networks and load balancers, including creation and deletion.",
+   "permissions": [
+    {"verb": "manage", "resource": "virtual-network-family"},
+    {"verb": "manage", "resource": "load-balancers"},
+    {"verb": "read", "resource": "metrics"},
+    {"verb": "read", "resource": "audit-events"}
+   ]
+  },
+  {
+   "id": "security-admin",
+   "name": "Security Admin",
+   "description": "Manage logging and alarms, and review audit events and metrics.",
+   "permissions": [
+    {"verb": "manage", "resource": "logging-family"},
+    {"verb": "manage", "resource": "alarms"},
+    {"verb": "read", "resource": "audit-events"},
+    {"verb": "read", "resource": "metrics"}
+   ]
+  },
+  {
+   "id": "storage-admin",
+   "name": "Storage Admin",
+   "description": "Manage volume backup policies and assignments, and review volumes and buckets.",
+   "permissions": [
+    {"verb": "manage", "resource": "backup-policies"},
+    {"verb": "manage", "resource": "backup-policy-assignments"},
+    {"verb": "read", "resource": "volume-family"},
+    {"verb": "read", "resource": "buckets"}
+   ]
+  },
+  {
+   "id": "database-admin",
+   "name": "Database Admin",
+   "description": "Manage database systems and Autonomous Databases, including deletion.",
+   "permissions": [
+    {"verb": "manage", "resource": "database-family"},
+    {"verb": "manage", "resource": "autonomous-database-family"},
+    {"verb": "read", "resource": "metrics"}
+   ]
+  },
+  {
+   "id": "auditor",
+   "name": "Auditor",
+   "description": "Review audit events, instance details, bucket settings and network security groups.",
+   "permissions": [
+    {"verb": "read", "resource": "audit-events"},
+    {"verb": "read", "resource": "instances"},
+    {"verb": "read", "resource": "buckets"},
+    {"verb": "read", "resource": "network-security-groups"}
+   ]
+  }
+ ],
  "templates": [
   {
    "id": "readonly",

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import { RegionList, Expander, Loading, PageHead, PolicyBlock, RiskPill, useApp, useLive } from "../ui";
+import { RegionList, Expander, Loading, PageHead, PolicyBlock, RiskPill, Segmented, useApp, useLive } from "../ui";
 
 import ScopePicker from "../components/ScopePicker";
 import PermissionPicker from "../components/PermissionPicker";
@@ -18,7 +18,12 @@ export default function NewRequest() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const [compartmentId, setCompartmentId] = useState(params.get("compartment") || "");
-  const [permissions, setPermissions] = useState([]);
+  const [customPermissions, setPermissions] = useState([]);
+  const [mode, setMode] = useState("custom");
+  const [roleId, setRoleId] = useState("");
+  const roles = catalog.data?.roles || [];
+  const role = roles.find(item => item.id === roleId);
+  const permissions = mode === "role" ? role?.permissions || [] : customPermissions;
   const [duration, setDuration] = useState(limits.default_duration_hours || 2);
   const [justification, setJustification] = useState("");
   const [ticket, setTicket] = useState("");
@@ -57,7 +62,8 @@ export default function NewRequest() {
   const scope = scopes.find(({ id }) => id === compartmentId)
     || (!compartmentId && scopes.length === 1 && !scopes[0].is_tenancy ? scopes[0] : null);
   const access = { regions, compartment_id: scope?.id, permissions, duration_hours: duration };
-  const previewInput = regions.length && scope && permissions.length && permissions.every(p=>p.resource) ? JSON.stringify(access) : "";
+  const overLimit = permissions.length > limits.max_permissions;
+  const previewInput = regions.length && scope && !overLimit && permissions.length && permissions.every(p=>p.resource) ? JSON.stringify(access) : "";
   const preview = review?.key === previewInput ? review.data : null;
   const previewError = review?.key === previewInput ? review.error : null;
 
@@ -88,7 +94,8 @@ export default function NewRequest() {
   const missingCharacters = Math.max(0, 15 - justification.trim().length);
   const missing = [];
   if (!regions.length) missing.push("Select at least one region.");
-  if (!permissions.length || permissions.some(p=>!p.resource)) missing.push("Choose an OCI service and resource for each statement.");
+  if (!permissions.length || permissions.some(p=>!p.resource)) missing.push(mode === "role" ? "Choose a predefined role." : "Choose an OCI service and resource for each statement.");
+  if (overLimit) missing.push(`This request exceeds the limit of ${limits.max_permissions} statements.`);
   if (new Set(permissions.map(p=>p.verb + "/" + p.resource)).size < permissions.length) missing.push("Remove duplicate statements.");
   if (!scope) missing.push("Choose a compartment or tenancy root.");
   if (missingCharacters) missing.push(`Add ${missingCharacters} more character${missingCharacters === 1 ? "" : "s"} to the business justification.`);
@@ -136,7 +143,28 @@ export default function NewRequest() {
         <div className="col">
           <section className="card request-section">
             <h2>Permissions</h2>
-            <PermissionPicker catalog={catalog.data} limit={limits.max_permissions} permissions={permissions} onChange={setPermissions} />
+            {roles.length > 0 && <Segmented value={mode} onChange={setMode} options={[
+              { value: "custom", label: "Custom policies" },
+              { value: "role", label: "Predefined role" },
+            ]} />}
+            {mode === "role" ? <>
+              <label className="field">Role
+                <select value={roleId} onChange={event => setRoleId(event.target.value)}>
+                  <option value="">Choose a role</option>
+                  {roles.map(item => {
+                    const disabled = item.permissions.length > limits.max_permissions;
+                    return <option key={item.id} value={item.id} disabled={disabled}>
+                      {item.name} ({item.permissions.length} statements){disabled ? " — exceeds request limit" : ""}
+                    </option>;
+                  })}
+                </select>
+              </label>
+              {role && <>
+                <p>{role.description}</p>
+                <div className="row wrap">{permissions.map(({verb, resource}) =>
+                  <code key={resource + verb}>{verb} {resource}</code>)}</div>
+              </>}
+            </> : <PermissionPicker catalog={catalog.data} limit={limits.max_permissions} permissions={permissions} onChange={setPermissions} />}
           </section>
           <section className="card request-section">
             <h2>Scope</h2>
@@ -184,6 +212,7 @@ export default function NewRequest() {
           <section className="card request-section request-review">
             <h2>Review request</h2>
             <dl className="kv">
+              {mode === "role" && role && <><dt>Role</dt><dd>{role.name}</dd></>}
               <dt>Permissions</dt><dd>{permissions.length ? permissions.map((p,i)=><div key={i}>{p.verb} {p.resource || "(choose a resource)"}</div>) : "Choose a permission"}</dd>
               <dt>Scope</dt><dd>{scope?.path || "Choose a scope"}</dd>
               <dt>Regions</dt><dd>{regions.length ? <RegionList regions={regions} /> : "Choose at least one"}</dd>

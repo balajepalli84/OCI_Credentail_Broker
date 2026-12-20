@@ -396,6 +396,25 @@ def test_templates_are_valid(env):
         cat.validate([PermissionItem(**p) for p in t["permissions"]], 25)
 
 
+def test_predefined_roles_preview_and_respect_limits(env):
+    alice = login(env, "alice")
+    roles = {role["id"]: role for role in alice.get("/api/catalog").json()["roles"]}
+    assert {"security-admin", "network-admin", "storage-admin"} <= roles.keys()
+    for role in roles.values():
+        body = {**BODY, "permissions": role["permissions"]}
+        preview = alice.post("/api/policy/preview", json=body)
+        assert preview.status_code == 200
+        assert len(preview.json()["statements"]) == len(role["permissions"])
+
+    permissions = roles["network-investigator"]["permissions"]
+    assert all(item["verb"] == "read" for item in permissions)
+    carol = login(env, "carol")
+    settings = carol.get("/api/admin/settings").json()["values"]
+    settings["max_permissions_per_request"] = 1
+    assert carol.put("/api/admin/settings", json=settings).status_code == 200
+    assert alice.post("/api/policy/preview", json={**BODY, "permissions": permissions}).status_code == 400
+
+
 def test_admin_settings_and_compartments(env):
     alice, carol = login(env, "alice"), login(env, "carol")
     assert alice.get("/api/admin/settings").status_code == 403

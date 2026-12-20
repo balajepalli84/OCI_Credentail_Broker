@@ -47,6 +47,15 @@ class Catalog:
         self.blocked: dict[tuple[str, str], str] = {
             (b["verb"], b["resource"]): b["reason"] for b in raw.get("guardrails", {}).get("blocked", [])
         }
+        self.roles = raw.get("roles", [])
+        role_ids = set()
+        for role in self.roles:
+            items = [PermissionItem(**item) for item in role["permissions"]]
+            if not role["id"] or role["id"] in role_ids:
+                raise CatalogError("Role IDs must be unique and nonempty")
+            if not items or len(self.validate(items, 25)) != len(items):
+                raise CatalogError(f"Invalid permission list for {role['id']}")
+            role_ids.add(role["id"])
 
     def _add(self, info: ResourceInfo) -> None:
         self.resources.setdefault(info.name, info)
@@ -113,6 +122,7 @@ class Catalog:
             "verbs": self.raw["verbs"],
             "services": self.raw["services"],
             "blocked": blocked,
+            "roles": self.roles,
             "templates": [t for t in self.raw.get("templates", []) if len(t["permissions"]) == 1],
         }
 
