@@ -10,6 +10,19 @@ IAM), verbs and resource families / types, and justify the request. Approvers ar
 time-bound IAM policy** bound to an **RPST** (workload identity federation) whose claims carry the
 requester's e-mail and request id. The user gets a copy-paste OCI CLI profile.
 
+## Watch the workflow
+
+In this 2:37 walkthrough, Alice investigates a failed nightly billing export using temporary access
+to OCI Object Storage. Follow a request from manager setup and approval through credential
+generation, CLI use, early revocation, and audit. The video shows how to set up temporary credentials
+with **PowerShell**, **macOS/Linux**, or **manual token and PEM setup**.
+
+https://github.com/user-attachments/assets/fd561353-dfff-49ae-b23a-533f1c27b38b
+
+The portal runs in [local demo mode](#run-locally-on-windows) and the terminal output is illustrative.
+
+## How it works
+
 ```mermaid
 sequenceDiagram
   actor U as Requester
